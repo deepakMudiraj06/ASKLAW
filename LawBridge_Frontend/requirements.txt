@@ -1,0 +1,4 @@
+1) npm install motion
+2) npm install ogl
+3) npm install react-router-dom
+4) npm install framer-motion
