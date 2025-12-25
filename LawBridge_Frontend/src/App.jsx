@@ -207,6 +207,7 @@ export default function App() {
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.97 }}
+              onClick={() => navigate("/bot1")}
               className="px-8 py-3 rounded-full bg-white text-black font-medium"
             >
               Explore Legal Knowledge
@@ -215,6 +216,7 @@ export default function App() {
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.97 }}
+              onClick={() => navigate("/bot2")}
               className="px-8 py-3 rounded-full border border-white/30 text-white"
             >
               Find Relevant Case Laws
