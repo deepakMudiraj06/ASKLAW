@@ -27,8 +27,8 @@ export default function Bot1() {
       id: 1,
       role: "bot",
       content:
-        "Hello! I’m your Legal Knowledge Assistant. Ask me about legal sections, acts, or provisions.",
-      feedback: null, // like | dislike | null
+        "I assist with Indian law only — IPC, CrPC, Constitution, and Indian Acts. Ask about any legal section or provision.",
+      feedback: null,
     },
   ]);
   const [input, setInput] = useState("");
@@ -64,7 +64,7 @@ export default function Bot1() {
       id: Date.now() + 1,
       role: "bot",
       content:
-        "This is a sample legal explanation. Later, this will be powered by an AI model.",
+        "This is a sample explanation based on Indian law. Future responses will include IPC sections, Acts, and case references.",
       feedback: null,
     };
 
@@ -72,18 +72,14 @@ export default function Bot1() {
     setInput("");
   };
 
-  /* Handle feedback (LIKE / DISLIKE) */
+  /* Feedback */
   const handleFeedback = (id, type) => {
     setMessages((prev) =>
-      prev.map((msg) => {
-        if (msg.id !== id) return msg;
-
-        // toggle logic
-        return {
-          ...msg,
-          feedback: msg.feedback === type ? null : type,
-        };
-      })
+      prev.map((msg) =>
+        msg.id === id
+          ? { ...msg, feedback: msg.feedback === type ? null : type }
+          : msg
+      )
     );
   };
 
@@ -128,7 +124,7 @@ export default function Bot1() {
               <ArrowLeft size={20} />
             </button>
             <h1 className="text-sm sm:text-base font-semibold">
-              Legal Knowledge Assistant
+              Indian Legal Knowledge Assistant
             </h1>
           </div>
 
@@ -164,12 +160,11 @@ export default function Bot1() {
                 >
                   {msg.content}
 
-                  {/* FEEDBACK */}
                   {msg.role === "bot" && (
                     <div className="flex gap-3 mt-3">
                       <button
                         onClick={() => handleFeedback(msg.id, "like")}
-                        className={`transition ${
+                        className={`${
                           msg.feedback === "like"
                             ? "text-green-400"
                             : "opacity-50 hover:opacity-100"
@@ -180,7 +175,7 @@ export default function Bot1() {
 
                       <button
                         onClick={() => handleFeedback(msg.id, "dislike")}
-                        className={`transition ${
+                        className={`${
                           msg.feedback === "dislike"
                             ? "text-red-400"
                             : "opacity-50 hover:opacity-100"
@@ -198,7 +193,7 @@ export default function Bot1() {
         </div>
       </div>
 
-      {/* INPUT BAR */}
+      {/* INPUT */}
       <div className={`fixed bottom-0 inset-x-0 z-50 border-t ${borderColor} ${headerBg}`}>
         <div className="max-w-3xl mx-auto px-4 py-4">
           <div className={`flex gap-3 items-end rounded-2xl px-4 py-3 ${inputBg}`}>
@@ -216,7 +211,7 @@ export default function Bot1() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Ask about legal sections, acts, judgments…"
+              placeholder="Ask about IPC sections, Indian Acts, or constitutional provisions…"
               className="flex-1 bg-transparent resize-none outline-none text-sm max-h-[160px]"
             />
 
