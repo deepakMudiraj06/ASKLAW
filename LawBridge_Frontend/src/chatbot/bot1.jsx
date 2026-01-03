@@ -51,26 +51,59 @@ export default function Bot1() {
   }, [input]);
 
   /* Send message */
-  const sendMessage = () => {
-    if (!input.trim()) return;
+  const sendMessage = async () => {
+  if (!input.trim()) return;
 
-    const userMsg = {
-      id: Date.now(),
-      role: "user",
-      content: input.trim(),
-    };
+  const userText = input.trim();
+
+  const userMsg = {
+    id: Date.now(),
+    role: "user",
+    content: userText,
+  };
+
+  // optimistic UI update
+  setMessages((prev) => [...prev, userMsg]);
+  setInput("");
+
+  try {
+    const res = await fetch("http://localhost:5000/bot1", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        message: userText,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error("Backend error");
+    }
+
+    const data = await res.json();
 
     const botMsg = {
       id: Date.now() + 1,
       role: "bot",
-      content:
-        "This is a sample explanation based on Indian law. Future responses will include IPC sections, Acts, and case references.",
+      content: data.reply || "No response received.",
       feedback: null,
     };
 
-    setMessages((prev) => [...prev, userMsg, botMsg]);
-    setInput("");
-  };
+    setMessages((prev) => [...prev, botMsg]);
+  } catch (err) {
+    const errorMsg = {
+      id: Date.now() + 2,
+      role: "bot",
+      content:
+        "⚠️ Unable to connect to server. Please try again later.",
+      feedback: null,
+    };
+
+    setMessages((prev) => [...prev, errorMsg]);
+  }
+};
+
 
   /* Feedback */
   const handleFeedback = (id, type) => {
