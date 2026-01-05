@@ -1,68 +1,67 @@
-import React from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 export default function Login() {
   const navigate = useNavigate();
+  const [isDark, setIsDark] = useState(true);
+
+  const cardBg = isDark ? "bg-[#171717]" : "bg-white";
+  const textColor = isDark ? "text-white" : "text-black";
+  const inputBg = isDark ? "bg-[#171717]" : "bg-white";
+  const placeholder = isDark ? "placeholder-white/50" : "placeholder-black/40";
 
   return (
     <div className="min-h-screen bg-black flex items-center justify-center px-4">
+
       <form
-        className="
+        className={`
+          relative
           w-full max-w-sm
-          bg-[#171717]
+          ${cardBg}
           rounded-2xl
           px-8 py-6
           flex flex-col gap-4
-          transition-transform duration-300
+          transition-colors
           hover:scale-[1.03]
           border border-white/10
-        "
+        `}
       >
+        {/* 🌙 / ☀️ Toggle */}
+        <button
+          type="button"
+          onClick={() => setIsDark(!isDark)}
+          className={`absolute top-4 right-4 text-xl ${textColor}`}
+        >
+          {isDark ? "☀️" : "🌙"}
+        </button>
+
         {/* Heading */}
-        <h2 className="text-center text-white text-xl font-semibold my-4">
+        <h2 className={`text-center ${textColor} text-xl font-semibold my-4`}>
           Login
         </h2>
 
-        {/* Username / Email */}
-        <div
-          className="
-            flex items-center gap-3
-            bg-[#171717]
-            rounded-full
-            px-4 py-3
-            shadow-inner
-            shadow-black/60
-          "
-        >
-          <span className="text-white text-lg font-semibold">@</span>
+        {/* Username */}
+        <div className="flex items-center gap-3 rounded-full px-4 py-3 shadow-inner shadow-black/60">
+          <span className={`${textColor} text-lg font-semibold`}>@</span>
 
           <input
             type="text"
             placeholder="Phone number or Email"
-            className="
+            className={`
               bg-transparent
               outline-none
               border-none
-              text-white
-              placeholder-white/50
+              ${textColor}
+              ${placeholder}
               w-full
-            "
+            `}
           />
         </div>
 
         {/* Password */}
-        <div
-          className="
-            flex items-center gap-3
-            bg-[#171717]
-            rounded-full
-            px-4 py-3
-            shadow-inner
-            shadow-black/60
-          "
-        >
+        <div className="flex items-center gap-3 rounded-full px-4 py-3 shadow-inner shadow-black/60">
           <svg
-            className="w-5 h-5 text-white"
+            className={`w-5 h-5 ${textColor}`}
             fill="currentColor"
             viewBox="0 0 16 16"
           >
@@ -72,28 +71,28 @@ export default function Login() {
           <input
             type="password"
             placeholder="Password"
-            className="
+            className={`
               bg-transparent
               outline-none
               border-none
-              text-white
-              placeholder-white/50
+              ${textColor}
+              ${placeholder}
               w-full
-            "
+            `}
           />
         </div>
 
-        {/* Forgot Password (Right aligned) */}
+        {/* Forgot Password */}
         <div className="text-right">
           <button
             type="button"
-            className="text-sm text-white/60 hover:text-white transition"
+            className={`${textColor}/60 text-sm hover:${textColor} transition`}
           >
             Forgot password?
           </button>
         </div>
 
-        {/* Login Button */}
+        {/* Login Button (unchanged design) */}
         <button
           type="submit"
           className="
@@ -110,24 +109,23 @@ export default function Login() {
           Login
         </button>
 
-        {/* Sign Up Link */}
-        <p className="text-center text-sm text-white/60 mt-4">
+        {/* Sign Up */}
+        <p className={`text-center text-sm ${textColor}/60 mt-4`}>
           Don’t have an account?{" "}
           <button
             type="button"
             onClick={() => navigate("/signup")}
-            className="text-white hover:underline"
+            className={`${textColor} hover:underline`}
           >
             Sign up
           </button>
-
         </p>
 
         {/* Back */}
         <button
           type="button"
           onClick={() => navigate("/")}
-          className="text-white/40 text-sm mt-6 hover:text-white transition"
+          className={`${textColor}/40 text-sm mt-6 hover:${textColor} transition`}
         >
           ← Back to Home
         </button>

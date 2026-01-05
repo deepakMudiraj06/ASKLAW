@@ -1,0 +1,2 @@
+openrouter : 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
+gemini : AIzaSyAh2H-xb6AbH2eaXSet2FZR3WDgRCR5T8Y

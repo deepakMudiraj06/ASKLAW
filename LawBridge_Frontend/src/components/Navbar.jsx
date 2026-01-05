@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 
-export default function Navbar() {
+export default function Navbar({ dark }) {
   const [scrolled, setScrolled] = useState(false);
   const navigate = useNavigate();
 
@@ -28,18 +28,32 @@ export default function Navbar() {
           flex items-center justify-between
           px-8 py-2
           rounded-full
-          border border-white/20
           shadow-lg
           transition-all duration-300
-          ${scrolled
-            ? "bg-white/20 backdrop-blur-xl"
-            : "bg-white/10 backdrop-blur-lg"}
+          backdrop-blur-xl
+          ${
+            dark
+              ? `
+                border border-white/20
+                ${scrolled ? "bg-white/20" : "bg-white/10"}
+                text-white
+              `
+              : `
+                border border-black/20
+                ${scrolled ? "bg-black/10" : "bg-black/5"}
+                text-black
+              `
+          }
         `}
       >
         {/* Brand */}
         <div
-          className="text-xl font-semibold tracking-wide text-white cursor-pointer"
           onClick={() => navigate("/")}
+          className={`
+            text-xl font-semibold tracking-wide cursor-pointer
+            transition-colors
+            ${dark ? "text-white" : "text-black"}
+          `}
         >
           LawBridge
         </div>
@@ -47,13 +61,17 @@ export default function Navbar() {
         {/* Login */}
         <button
           onClick={() => navigate("/login")}
-          className="
+          className={`
             px-5 py-2
             rounded-xl
-            text-white font-medium
-            hover:bg-white/10
+            font-medium
             transition-all duration-300
-          "
+            ${
+              dark
+                ? "text-white hover:bg-white/10"
+                : "text-black hover:bg-black/10"
+            }
+          `}
         >
           Login
         </button>

@@ -6,10 +6,14 @@ import Login from "./components/Login";
 import Signup from "./components/Signup";
 import Bot1 from "./chatbot/bot1";
 import Bot2 from "./chatbot/bot2";
+<<<<<<< HEAD
 import Terms from "./components/Terms";
 import Privacy from "./components/Privacy";
 
 
+=======
+import "./index.css";
+>>>>>>> 12db73d911bd0210490358eefedaacbfa781749d
 
 
 ReactDOM.createRoot(document.getElementById("root")).render(
