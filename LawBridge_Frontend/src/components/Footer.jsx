@@ -41,12 +41,21 @@
             {/* Legal Links */}
             <div>
               <p className="font-medium text-white mb-3">Legal</p>
-              <p className="hover:text-white cursor-pointer mb-1">
-                Terms & Conditions
+              <p
+               onClick={() => window.location.href = "/terms"}
+               className="hover:text-white cursor-pointer mb-1"
+              >
+              Terms & Conditions
               </p>
-              <p className="hover:text-white cursor-pointer">
-                Privacy Policy
+
+
+              <p
+               onClick={() => window.location.href = "/privacy"}
+               className="hover:text-white cursor-pointer"
+              >
+              Privacy Policy
               </p>
+
             </div>
 
             {/* Contact */}

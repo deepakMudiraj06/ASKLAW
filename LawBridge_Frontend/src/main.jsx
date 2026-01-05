@@ -6,6 +6,11 @@ import Login from "./components/Login";
 import Signup from "./components/Signup";
 import Bot1 from "./chatbot/bot1";
 import Bot2 from "./chatbot/bot2";
+import Terms from "./components/Terms";
+import Privacy from "./components/Privacy";
+
+
+
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
@@ -16,6 +21,9 @@ ReactDOM.createRoot(document.getElementById("root")).render(
         <Route path="/signup" element={<Signup />} />
         <Route path="/bot1" element={<Bot1 />} />
         <Route path="/bot2" element={<Bot2 />} />
+        <Route path="/Terms" element={<Terms />} />
+        <Route path="/Privacy" element={<Privacy/>} />
+
       </Routes>
     </BrowserRouter>
   </React.StrictMode>
