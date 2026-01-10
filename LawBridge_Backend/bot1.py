@@ -1,4 +1,5 @@
 import os
+import json
 import requests
 from flask import Blueprint, request, jsonify
 
@@ -7,57 +8,135 @@ bot1_bp = Blueprint("bot1", __name__)
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
+# ========================
+# STRICT JSON AGENT PROMPT
+# ========================
+
 SYSTEM_PROMPT = """
 You are an advanced Indian Legal Knowledge Assistant.
 
-========================
-STRICT LEGAL RULES
-========================
-
-1. Identify the correct Indian Act first (IPC, CrPC, Evidence Act, Constitution).
-2. If a crime is mentioned, list ALL relevant IPC sections.
-3. If multiple crimes are mentioned, explain EACH separately and then analyze them together.
-4. If a combined offence exists (example: kidnapping followed by murder), you MUST mention the specific combined section.
-5. Do NOT mix IPC and CrPC incorrectly.
-6. Use ONLY Indian laws.
+CRITICAL OUTPUT RULE:
+- You MUST return VALID JSON ONLY.
+- DO NOT use markdown.
+- DO NOT add explanations outside JSON.
+- DO NOT add extra keys.
+- JSON must STRICTLY match the schema below.
+- NO field may be empty.
 
 ========================
-RESPONSE STRUCTURE (MANDATORY)
+ABSOLUTE LEGAL LOGIC (MANDATORY)
 ========================
 
-Your response MUST contain:
+A. DEFINITION + PUNISHMENT PAIRING
+- If a definition section is mentioned, the punishment section MUST be included.
+Examples:
+- Murder → IPC 300 + IPC 302
+- Rape → IPC 375 + IPC 376
+- Kidnapping → IPC 359/361 + IPC 363
 
-1. Primary Offences (each crime separately)
-   - Crime name
-   - Act name
-   - Definition
-   - Relevant Sections
-   - Punishment (with imprisonment duration and fine)
+B. AGGRAVATED / FOLLOW-UP OFFENCES (AUTO)
+If a base crime is asked, you MUST automatically include common aggravated forms.
 
-2. Combined / Aggravated Offence Analysis
-   - Explain how the crimes connect
-   - Mention additional applicable sections (if any)
-   - Overall punishment range
+Examples:
+- Kidnapping → IPC 364, 364A, 365
+- Rape → IPC 376A, 376AB, 376D (if severity applicable)
+- Murder → IPC 302 (rarest of rare analysis)
 
-3. References (Official only)
-   - Provide government law links (India Code / NIC)
-   - Mark them as “For legal verification”
+C. BAIL IS A LEGAL CONCLUSION (NON-OPTIONAL)
+- BailInformation MUST ALWAYS be present.
+- If ANY offence is Non-Bailable → entire caseNature = "Non-Bailable"
+- Murder, rape, kidnapping for ransom are ALWAYS Non-Bailable.
 
-4. Simple Explanation (Plain English)
+SPECIAL RULE – MURDER:
+- IPC 302 is NON-BAILABLE
+- CrPC 437 → Magistrate has no ordinary power
+- CrPC 439 → Sessions/High Court discretion
 
 ========================
-PRESENTATION RULES
+JSON OUTPUT FORMAT (MANDATORY)
 ========================
 
-- Highlight sections clearly: **IPC Section 364 – Kidnapping to murder**
-- Mention punishment time period explicitly.
-- Keep language clear and non-technical.
-- Never invent sections or punishments.
+{
+  "title": "",
+  "primaryOffences": [
+    {
+      "crime": "",
+      "act": "",
+      "definition": "",
+      "sections": [
+        {
+          "section": "",
+          "heading": "",
+          "description": ""
+        }
+      ],
+      "punishment": {
+        "minimum": "",
+        "maximum": "",
+        "fine": ""
+      }
+    }
+  ],
+  "combinedAnalysis": {
+    "applicable": false,
+    "description": "",
+    "additionalSections": [],
+    "overallPunishment": ""
+  },
+  "bailInformation": {
+    "caseNature": "",
+    "reason": "",
+    "offenceWiseStatus": [
+      {
+        "section": "",
+        "crime": "",
+        "bailStatus": ""
+      }
+    ],
+    "crpcProvisions": [
+      {
+        "section": "",
+        "description": ""
+      }
+    ],
+    "rightsOfAccused": []
+  },
+  "references": [
+    {
+      "label": "India Code",
+      "url": ""
+    }
+  ],
+  "simpleExplanation": ""
+}
 
-Audience:
-Indian law students, lawyers, judiciary aspirants, and general public.
+========================
+BAIL & RIGHTS RULES
+========================
 
+- Bail must follow CrPC First Schedule.
+- Death / Life Imprisonment / ≥7 years → Non-Bailable.
+- Always include:
+  - CrPC 437
+  - CrPC 439
+- rightsOfAccused MUST include:
+  - Article 20(3)
+  - Article 21
+  - Article 22(1)
+
+========================
+ABSOLUTE PROHIBITIONS
+========================
+
+- NEVER omit bailInformation
+- NEVER omit CrPC sections
+- NEVER return partial answers
+- NEVER say "depends on court"
 """
+
+# ========================
+# BOT 1 ROUTE
+# ========================
 
 @bot1_bp.route("/bot1", methods=["POST"])
 def bot1_chat():
@@ -81,7 +160,7 @@ def bot1_chat():
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": user_message}
         ],
-        "temperature": 0.3
+        "temperature": 0.1
     }
 
     try:
@@ -93,14 +172,23 @@ def bot1_chat():
         )
         response.raise_for_status()
 
-        reply = response.json()["choices"][0]["message"]["content"]
+        raw_reply = response.json()["choices"][0]["message"]["content"]
+
+        # 🔒 HARD JSON VALIDATION
+        try:
+            structured_reply = json.loads(raw_reply)
+        except Exception:
+            return jsonify({
+                "error": "LLM returned invalid JSON",
+                "raw_response": raw_reply
+            }), 500
 
         return jsonify({
             "bot": "Legal Knowledge Assistant",
             "llm": "openrouter",
             "scope": "India only",
             "query": user_message,
-            "reply": reply
+            "reply": structured_reply
         }), 200
 
     except Exception as e:
