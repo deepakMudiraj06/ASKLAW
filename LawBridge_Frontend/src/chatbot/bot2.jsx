@@ -12,7 +12,14 @@ import {
   Moon,
 } from "lucide-react";
 
-/* Message animation */
+/* =========================
+   CONSTANTS
+========================= */
+const THEME_KEY = "chat_theme";
+
+/* =========================
+   MESSAGE ANIMATION
+========================= */
 const messageAnim = {
   hidden: { opacity: 0, y: 14 },
   visible: { opacity: 1, y: 0 },
@@ -21,12 +28,27 @@ const messageAnim = {
 export default function Bot2() {
   const navigate = useNavigate();
 
-  const [isDark, setIsDark] = useState(true);
+  /* =========================
+     THEME (SESSION)
+========================= */
+  const [isDark, setIsDark] = useState(() => {
+    const stored = sessionStorage.getItem(THEME_KEY);
+    return stored ? stored === "dark" : true; // default dark
+  });
+
+  useEffect(() => {
+    sessionStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
+  }, [isDark]);
+
+  /* =========================
+     CHAT STATE
+========================= */
   const [messages, setMessages] = useState([
     {
       id: 1,
       role: "bot",
-      content: `Enter a case number or incident details to retrieve  case summaries or related reference cases(INDIA).`,
+      content:
+        "Enter a case number or incident details to retrieve case summaries or related reference cases (INDIA).",
       feedback: null,
     },
   ]);
@@ -37,12 +59,16 @@ export default function Bot2() {
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
 
-  /* Auto-scroll */
+  /* =========================
+     AUTO SCROLL
+========================= */
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  /* Auto-grow textarea */
+  /* =========================
+     AUTO GROW TEXTAREA
+========================= */
   useEffect(() => {
     if (!textareaRef.current) return;
     textareaRef.current.style.height = "auto";
@@ -50,7 +76,9 @@ export default function Bot2() {
       Math.min(textareaRef.current.scrollHeight, 160) + "px";
   }, [input]);
 
-  /* Send message */
+  /* =========================
+     SEND MESSAGE (MOCK)
+========================= */
   const sendMessage = () => {
     if (!input.trim()) return;
 
@@ -78,7 +106,9 @@ These cases share similar offence patterns and legal provisions and may be usefu
     setInput("");
   };
 
-  /* Like / Dislike */
+  /* =========================
+     FEEDBACK
+========================= */
   const handleFeedback = (id, type) => {
     setMessages((prev) =>
       prev.map((msg) =>
@@ -89,7 +119,9 @@ These cases share similar offence patterns and legal provisions and may be usefu
     );
   };
 
-  /* Enter key */
+  /* =========================
+     ENTER KEY
+========================= */
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -97,7 +129,9 @@ These cases share similar offence patterns and legal provisions and may be usefu
     }
   };
 
-  /* Voice input */
+  /* =========================
+     VOICE INPUT
+========================= */
   const startVoice = () => {
     if (!("webkitSpeechRecognition" in window)) {
       alert("Voice input not supported.");
@@ -113,7 +147,9 @@ These cases share similar offence patterns and legal provisions and may be usefu
     };
   };
 
-  /* Theme styles */
+  /* =========================
+     THEME CLASSES
+========================= */
   const pageBg = isDark ? "bg-black text-white" : "bg-gray-100 text-black";
   const headerBg = isDark ? "bg-[#111111]" : "bg-white";
   const chatBg = isDark ? "bg-[#0d0d0d]" : "bg-gray-100";
@@ -123,7 +159,9 @@ These cases share similar offence patterns and legal provisions and may be usefu
   return (
     <div className={`min-h-screen flex flex-col ${pageBg}`}>
       {/* HEADER */}
-      <div className={`fixed top-0 inset-x-0 z-50 border-b ${borderColor} ${headerBg}`}>
+      <div
+        className={`fixed top-0 inset-x-0 z-50 border-b ${borderColor} ${headerBg}`}
+      >
         <div className="max-w-3xl mx-auto px-4 py-3 flex justify-between items-center">
           <div className="flex items-center gap-3">
             <button
@@ -137,8 +175,9 @@ These cases share similar offence patterns and legal provisions and may be usefu
             </h1>
           </div>
 
+          {/* THEME TOGGLE */}
           <button
-            onClick={() => setIsDark(!isDark)}
+            onClick={() => setIsDark((p) => !p)}
             className="opacity-60 hover:opacity-100"
           >
             {isDark ? <Sun size={18} /> : <Moon size={18} />}
@@ -147,7 +186,9 @@ These cases share similar offence patterns and legal provisions and may be usefu
       </div>
 
       {/* CHAT */}
-      <div className={`flex-1 overflow-y-auto pt-[64px] px-4 pb-[150px] ${chatBg}`}>
+      <div
+        className={`flex-1 overflow-y-auto pt-[64px] px-4 pb-[150px] ${chatBg}`}
+      >
         <div className="max-w-3xl mx-auto space-y-6 mt-4">
           <AnimatePresence>
             {messages.map((msg) => (
@@ -178,7 +219,7 @@ These cases share similar offence patterns and legal provisions and may be usefu
                     <div className="flex gap-3 mt-3">
                       <button
                         onClick={() => handleFeedback(msg.id, "like")}
-                        className={`transition ${
+                        className={`${
                           msg.feedback === "like"
                             ? "text-green-400"
                             : "opacity-50 hover:opacity-100"
@@ -189,7 +230,7 @@ These cases share similar offence patterns and legal provisions and may be usefu
 
                       <button
                         onClick={() => handleFeedback(msg.id, "dislike")}
-                        className={`transition ${
+                        className={`${
                           msg.feedback === "dislike"
                             ? "text-red-400"
                             : "opacity-50 hover:opacity-100"
@@ -208,9 +249,13 @@ These cases share similar offence patterns and legal provisions and may be usefu
       </div>
 
       {/* INPUT */}
-      <div className={`fixed bottom-0 inset-x-0 z-50 border-t ${borderColor} ${headerBg}`}>
+      <div
+        className={`fixed bottom-0 inset-x-0 z-50 border-t ${borderColor} ${headerBg}`}
+      >
         <div className="max-w-3xl mx-auto px-4 py-4">
-          <div className={`flex gap-3 items-end rounded-2xl px-4 py-3 ${inputBg}`}>
+          <div
+            className={`flex gap-3 items-end rounded-2xl px-4 py-3 ${inputBg}`}
+          >
             <button
               onClick={() => fileRef.current.click()}
               className="opacity-60 hover:opacity-100"
@@ -231,7 +276,7 @@ These cases share similar offence patterns and legal provisions and may be usefu
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Enter case number or describe the incident (e.g., murder in Hyderabad, June 2025)"
+              placeholder="Enter case number or describe the incident…"
               className="flex-1 bg-transparent resize-none outline-none text-sm max-h-[160px]"
             />
 

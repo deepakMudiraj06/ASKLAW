@@ -4,12 +4,18 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
   Mic,
+  Upload,
   Send,
   Sun,
   Moon,
-  Copy,
-  Check,
+  Menu,
+  X,
 } from "lucide-react";
+
+/* =========================
+   CONSTANTS
+========================= */
+const THEME_KEY = "chat_theme";
 
 /* =========================
    Animation
@@ -22,46 +28,86 @@ const messageAnim = {
 /* =========================
    Skeleton Loader
 ========================= */
-const BotSkeleton = () => (
-  <div className="max-w-[85%] sm:max-w-[70%] rounded-2xl px-5 py-4 bg-white/10 border border-white/20 space-y-3 animate-pulse">
-    <div className="h-4 w-2/3 rounded bg-white/20" />
-    <div className="h-4 w-3/4 rounded bg-white/20" />
-    <div className="h-4 w-full rounded bg-white/20" />
-    <div className="h-4 w-5/6 rounded bg-white/20" />
-    <div className="h-4 w-full rounded bg-white/20 mt-4" />
+const BotSkeleton = ({ isDark }) => (
+  <div
+    className={`max-w-[85%] sm:max-w-[70%] rounded-2xl px-5 py-4 space-y-3 animate-pulse
+    ${
+      isDark
+        ? "bg-white/10 border border-white/20"
+        : "bg-black/5 border border-black/10"
+    }`}
+  >
+    <div className="h-4 w-2/3 bg-current opacity-20 rounded" />
+    <div className="h-4 w-3/4 bg-current opacity-20 rounded" />
+    <div className="h-4 w-full bg-current opacity-20 rounded" />
   </div>
 );
 
+/* =========================
+   Title Generator
+========================= */
+const generateChatTitle = (text, max = 32) => {
+  const clean = text.replace(/\n/g, " ").trim();
+  return clean.length > max ? clean.slice(0, max) + "…" : clean;
+};
+
 export default function Bot1() {
   const navigate = useNavigate();
+  const bottomRef = useRef(null);
+  const textareaRef = useRef(null);
+  const fileRef = useRef(null);
 
-  const [isDark, setIsDark] = useState(true);
-  const [isLoading, setIsLoading] = useState(false);
-  const [copiedId, setCopiedId] = useState(null);
+  /* =========================
+     THEME (SESSION)
+========================= */
+  const [isDark, setIsDark] = useState(() => {
+    const stored = sessionStorage.getItem(THEME_KEY);
+    return stored ? stored === "dark" : true;
+  });
 
-  const [messages, setMessages] = useState([
+  useEffect(() => {
+    sessionStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
+  }, [isDark]);
+
+  /* =========================
+     SIDEBAR
+========================= */
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  /* =========================
+     CHAT SYSTEM
+========================= */
+  const [chats, setChats] = useState(() => [
     {
-      id: 1,
-      role: "bot",
-      content:
-        "I assist with Indian law only — IPC, CrPC, Constitution, and Indian Acts.",
+      id: Date.now(),
+      title: "New Chat",
+      messages: [
+        {
+          id: 1,
+          role: "bot",
+          content:
+            "I assist with Indian law only — IPC, CrPC, Constitution, and Indian Acts.",
+        },
+      ],
     },
   ]);
 
-  const [input, setInput] = useState("");
+  const [activeChatId, setActiveChatId] = useState(chats[0].id);
+  const activeChat = chats.find((c) => c.id === activeChatId);
+  const messages = activeChat.messages;
 
-  const bottomRef = useRef(null);
-  const textareaRef = useRef(null);
+  const [input, setInput] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
   /* =========================
-     Auto Scroll
+     AUTO SCROLL
 ========================= */
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
 
   /* =========================
-     Auto Grow Textarea
+     AUTO GROW TEXTAREA
 ========================= */
   useEffect(() => {
     if (!textareaRef.current) return;
@@ -71,20 +117,55 @@ export default function Bot1() {
   }, [input]);
 
   /* =========================
-     Send Message
+     NEW CHAT
+========================= */
+  const createNewChat = () => {
+    const newChat = {
+      id: Date.now(),
+      title: "New Chat",
+      messages: [
+        {
+          id: Date.now() + 1,
+          role: "bot",
+          content:
+            "I assist with Indian law only — IPC, CrPC, Constitution, and Indian Acts.",
+        },
+      ],
+    };
+    setChats((prev) => [newChat, ...prev]);
+    setActiveChatId(newChat.id);
+    setIsSidebarOpen(false);
+  };
+
+  /* =========================
+     SEND MESSAGE (API)
 ========================= */
   const sendMessage = async () => {
-    if (!input.trim()) return;
+    if (!input.trim() || isLoading) return;
 
     const userText = input.trim();
-
-    setMessages((prev) => [
-      ...prev,
-      { id: Date.now(), role: "user", content: userText },
-    ]);
-
     setInput("");
     setIsLoading(true);
+
+    setChats((prev) => {
+      const current = prev.find((c) => c.id === activeChatId);
+      const isFirstUser =
+        current.title === "New Chat" &&
+        current.messages.every((m) => m.role !== "user");
+
+      const updated = {
+        ...current,
+        title: isFirstUser
+          ? generateChatTitle(userText)
+          : current.title,
+        messages: [
+          ...current.messages,
+          { id: Date.now(), role: "user", content: userText },
+        ],
+      };
+
+      return [updated, ...prev.filter((c) => c.id !== activeChatId)];
+    });
 
     try {
       const res = await fetch("http://localhost:5000/bot1", {
@@ -95,30 +176,40 @@ export default function Bot1() {
 
       const data = await res.json();
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: Date.now() + 1,
-          role: "bot",
-          content: data.reply,
-        },
-      ]);
+      setChats((prev) => {
+        const current = prev.find((c) => c.id === activeChatId);
+        const updated = {
+          ...current,
+          messages: [
+            ...current.messages,
+            { id: Date.now() + 1, role: "bot", content: data.reply },
+          ],
+        };
+        return [updated, ...prev.filter((c) => c.id !== activeChatId)];
+      });
     } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: Date.now() + 2,
-          role: "bot",
-          content: "⚠️ Unable to connect to server.",
-        },
-      ]);
+      setChats((prev) => {
+        const current = prev.find((c) => c.id === activeChatId);
+        const updated = {
+          ...current,
+          messages: [
+            ...current.messages,
+            {
+              id: Date.now() + 2,
+              role: "bot",
+              content: "⚠️ Unable to connect to server.",
+            },
+          ],
+        };
+        return [updated, ...prev.filter((c) => c.id !== activeChatId)];
+      });
     } finally {
       setIsLoading(false);
     }
   };
 
   /* =========================
-     Enter Key
+     ENTER KEY HANDLER
 ========================= */
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -128,176 +219,166 @@ export default function Bot1() {
   };
 
   /* =========================
-     FORMAT BOT CONTENT FOR COPY
-========================= */
-  const formatForCopy = (content) => {
-    if (typeof content === "string") return content;
-
-    let text = `${content.title}\n\n`;
-
-    content.primaryOffences?.forEach((o) => {
-      text += `Crime: ${o.crime}\n`;
-      text += `Act: ${o.act}\n`;
-      text += `Definition: ${o.definition}\n`;
-
-      o.sections.forEach((s) => {
-        text += `• ${s.section} – ${s.heading}\n`;
-      });
-
-      text += `Punishment: ${o.punishment.minimum} to ${o.punishment.maximum}\n\n`;
-    });
-
-    if (content.combinedAnalysis?.applicable) {
-      text += `Combined Analysis:\n${content.combinedAnalysis.description}\n\n`;
-    }
-
-    text += `Simple Explanation:\n${content.simpleExplanation}\n\n`;
-
-    content.references?.forEach((r) => {
-      text += `Reference: ${r.label} - ${r.url}\n`;
-    });
-
-    return text;
-  };
-
-  /* =========================
-     COPY HANDLER
-========================= */
-  const handleCopy = async (msg) => {
-    const text = formatForCopy(msg.content);
-    await navigator.clipboard.writeText(text);
-    setCopiedId(msg.id);
-    setTimeout(() => setCopiedId(null), 1500);
-  };
-
-  /* =========================
-     BOT CONTENT RENDERER
-========================= */
-  const renderBotContent = (content) => {
-    if (typeof content === "string") return <p>{content}</p>;
-
-    return (
-      <div className="space-y-4">
-        <h2 className="text-base font-semibold">{content.title}</h2>
-
-        {content.primaryOffences?.map((offence, i) => (
-          <div key={i} className="space-y-2">
-            <p className="font-medium">{offence.crime}</p>
-            <p className="opacity-80">{offence.definition}</p>
-
-            <div className="flex flex-wrap gap-2">
-              {offence.sections.map((s, idx) => (
-                <span
-                  key={idx}
-                  className="px-3 py-1 text-xs rounded-full bg-blue-500/20 text-blue-300 border border-blue-400/30"
-                >
-                  {s.section}
-                </span>
-              ))}
-            </div>
-
-            <p className="text-sm opacity-80">
-              Punishment: {offence.punishment.minimum} –{" "}
-              {offence.punishment.maximum}
-            </p>
-          </div>
-        ))}
-
-        <div>
-          <p className="font-medium">Simple Explanation</p>
-          <p>{content.simpleExplanation}</p>
-        </div>
-      </div>
-    );
-  };
-
-  /* =========================
-     THEME
+     THEME CLASSES
 ========================= */
   const pageBg = isDark ? "bg-black text-white" : "bg-gray-100 text-black";
-  const headerBg = isDark ? "bg-[#111111]" : "bg-white";
+  const headerBg = isDark ? "bg-[#111]" : "bg-white";
   const chatBg = isDark ? "bg-[#0d0d0d]" : "bg-gray-100";
   const inputBg = isDark ? "bg-white/5" : "bg-black/5";
 
   return (
-    <div className={`min-h-screen flex flex-col ${pageBg}`}>
-      {/* HEADER */}
-      <div className={`fixed top-0 inset-x-0 z-50 border-b ${headerBg}`}>
-        <div className="max-w-3xl mx-auto px-4 py-3 flex justify-between">
-          <button onClick={() => navigate("/")}>
-            <ArrowLeft size={20} />
-          </button>
-          <button onClick={() => setIsDark(!isDark)}>
-            {isDark ? <Sun size={18} /> : <Moon size={18} />}
+    <div className={`min-h-screen ${pageBg}`}>
+      {/* MOBILE OVERLAY */}
+      {isSidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 md:hidden"
+          onClick={() => setIsSidebarOpen(false)}
+        />
+      )}
+
+      {/* SIDEBAR */}
+      <div
+        className={`fixed left-0 top-0 h-screen w-[300px] z-50 transition-transform
+        ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}
+        md:translate-x-0
+        ${
+          isDark
+            ? "bg-[#0d0d0d]/95 border-r border-white/10"
+            : "bg-white border-r border-black/10"
+        }`}
+      >
+        <div className="px-4 py-3 border-b flex justify-between">
+          <span className="font-semibold text-sm">Conversations</span>
+          <button className="md:hidden" onClick={() => setIsSidebarOpen(false)}>
+            <X size={18} />
           </button>
         </div>
-      </div>
 
-      {/* CHAT */}
-      <div className={`flex-1 overflow-y-auto pt-[64px] px-3 pb-[140px] ${chatBg}`}>
-        <div className="max-w-3xl mx-auto space-y-5">
-          <AnimatePresence>
-            {messages.map((msg) => (
-              <motion.div
-                key={msg.id}
-                variants={messageAnim}
-                initial="hidden"
-                animate="visible"
-                className={`flex ${
-                  msg.role === "user" ? "justify-end" : "justify-start"
-                }`}
-              >
-                <div
-                  className={`relative px-5 py-3 rounded-2xl text-sm max-w-[85%] sm:max-w-[70%]
-                    ${
-                      msg.role === "user"
-                        ? "bg-blue-500 text-white rounded-br-none"
-                        : "bg-white/10 border border-white/20 rounded-bl-none"
-                    }`}
-                >
-                  {msg.role === "bot" && (
-                    <button
-                      onClick={() => handleCopy(msg)}
-                      className="absolute top-2 right-2 opacity-60 hover:opacity-100"
-                    >
-                      {copiedId === msg.id ? (
-                        <Check size={16} className="text-green-400" />
-                      ) : (
-                        <Copy size={16} />
-                      )}
-                    </button>
-                  )}
-
-                  {msg.role === "bot"
-                    ? renderBotContent(msg.content)
-                    : msg.content}
-                </div>
-              </motion.div>
-            ))}
-          </AnimatePresence>
-
-          {isLoading && <BotSkeleton />}
-
-          <div ref={bottomRef} />
+        <div className="p-4">
+          <button
+            onClick={createNewChat}
+            className="w-full bg-blue-600 text-white rounded-2xl py-2.5"
+          >
+            + New Chat
+          </button>
         </div>
-      </div>
 
-      {/* INPUT */}
-      <div className={`fixed bottom-0 inset-x-0 border-t ${headerBg}`}>
-        <div className="max-w-3xl mx-auto px-4 py-4">
-          <div className={`flex gap-3 items-end rounded-2xl px-4 py-3 ${inputBg}`}>
-            <Mic size={18} className="opacity-60" />
-            <textarea
-              ref={textareaRef}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Ask about IPC sections or crimes…"
-              className="flex-1 bg-transparent resize-none outline-none text-sm"
-            />
-            <button onClick={sendMessage}>
-              <Send size={16} />
+        <div className="px-2 space-y-1 overflow-y-auto">
+          {chats.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => {
+                setActiveChatId(c.id);
+                setIsSidebarOpen(false);
+              }}
+              className={`w-full text-left px-4 py-2.5 rounded-2xl text-sm
+              ${
+                c.id === activeChatId
+                  ? isDark
+                    ? "bg-white/10"
+                    : "bg-black/5"
+                  : "hover:bg-black/5"
+              }`}
+            >
+              {c.title}
             </button>
+          ))}
+        </div>
+      </div>
+
+      {/* MAIN */}
+      <div className="md:ml-[300px]">
+        {/* HEADER */}
+        <div
+          className={`fixed top-0 left-0 right-0 md:left-[300px] z-30 border-b ${headerBg}`}
+        >
+          <div className="max-w-3xl mx-auto px-4 py-3 flex justify-between">
+            <div className="flex items-center gap-3">
+              <button className="md:hidden" onClick={() => setIsSidebarOpen(true)}>
+                <Menu size={20} />
+              </button>
+              <button onClick={() => navigate("/")}>
+                <ArrowLeft size={20} />
+              </button>
+            </div>
+            <button onClick={() => setIsDark(!isDark)}>
+              {isDark ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+          </div>
+        </div>
+
+        {/* CHAT */}
+        <div className={`pt-[64px] pb-[140px] ${chatBg} min-h-screen`}>
+          <div className="max-w-3xl mx-auto px-3 space-y-5">
+            <AnimatePresence>
+              {messages.map((m) => (
+                <motion.div
+                  key={m.id}
+                  variants={messageAnim}
+                  initial="hidden"
+                  animate="visible"
+                  className={`flex ${
+                    m.role === "user" ? "justify-end" : "justify-start"
+                  }`}
+                >
+                  <div
+                    className={`px-5 py-3 rounded-2xl text-sm max-w-[85%]
+                    ${
+                      m.role === "user"
+                        ? "bg-blue-500 text-white"
+                        : isDark
+                        ? "bg-white/10"
+                        : "bg-white shadow-sm"
+                    }`}
+                  >
+                    {m.content}
+                  </div>
+                </motion.div>
+              ))}
+            </AnimatePresence>
+
+            {isLoading && <BotSkeleton isDark={isDark} />}
+            <div ref={bottomRef} />
+          </div>
+        </div>
+
+        {/* INPUT */}
+        <div
+          className={`fixed bottom-0 left-0 right-0 md:left-[300px] z-30 border-t ${headerBg}`}
+        >
+          <div className="max-w-3xl mx-auto px-4 py-4">
+            <div
+              className={`flex items-center gap-3 rounded-2xl px-4 py-3 ${inputBg}`}
+            >
+              {/* MIC */}
+              <button className="opacity-60 hover:opacity-100 flex-shrink-0">
+                <Mic size={18} />
+              </button>
+
+              {/* UPLOAD */}
+              <button
+                onClick={() => fileRef.current.click()}
+                className="opacity-60 hover:opacity-100 flex-shrink-0"
+              >
+                <Upload size={18} />
+              </button>
+              <input ref={fileRef} type="file" hidden />
+
+              {/* TEXT */}
+              <textarea
+                ref={textareaRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Ask something…"
+                className="flex-1 min-w-0 bg-transparent resize-none outline-none text-sm"
+              />
+
+              {/* SEND */}
+              <button onClick={sendMessage} className="flex-shrink-0">
+                <Send size={16} />
+              </button>
+            </div>
           </div>
         </div>
       </div>

@@ -1,11 +1,18 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 
 import Navbar from "./components/Navbar.jsx";
 import Footer from "./components/Footer.jsx";
 
-/* Animations */
+/* =========================
+   CONSTANTS
+========================= */
+const THEME_KEY = "chat_theme";
+
+/* =========================
+   Animations
+========================= */
 const fadeUp = {
   hidden: { opacity: 0, y: 40 },
   visible: {
@@ -33,7 +40,19 @@ const listItem = {
 
 export default function App() {
   const navigate = useNavigate();
-  const [dark, setDark] = useState(true);
+
+  /* =========================
+     THEME (SESSION — SAME AS CHAT)
+========================= */
+  const [dark, setDark] = useState(() => {
+    const stored = sessionStorage.getItem(THEME_KEY);
+    if (stored === "light") return false;
+    return true; // default dark
+  });
+
+  useEffect(() => {
+    sessionStorage.setItem(THEME_KEY, dark ? "dark" : "light");
+  }, [dark]);
 
   return (
     <div
@@ -41,30 +60,11 @@ export default function App() {
         ${dark ? "bg-black text-white" : "bg-white text-black"}
       `}
     >
+      {/* NAVBAR */}
+      <Navbar dark={dark} setDark={setDark} />
 
-      <Navbar dark={dark} />
-
-      {/* THEME TOGGLE */}
-      <button
-        onClick={() => setDark(!dark)}
-        className={`
-          fixed top-8 right-6 z-50
-          px-5 py-2 rounded-full font-small text-xs
-          cursor-pointer select-none
-          transition-all duration-300 shadow-lg
-          ${
-            dark
-              ? "bg-white text-black hover:bg-gray-200"
-              : "bg-black text-white hover:bg-gray-800"
-          }
-        `}
-      >
-        {dark ? "Light Mode" : "Dark Mode"}
-      </button>
-
-
-      {/* Hero Section */}
-      <main className="flex-1 flex flex-col items-center justify-start px-6 text-center pt-[70px]">
+      {/* HERO SECTION */}
+      <main className="flex-1 flex flex-col items-center justify-start px-6 text-center pt-[90px]">
         {/* Tagline */}
         <motion.p
           variants={fadeUp}
@@ -109,7 +109,7 @@ export default function App() {
           Craft arguments that stand up to judgment.
         </motion.p>
 
-        {/* Core Bots */}
+        {/* CORE BOTS */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-4xl mb-28">
           {[
             {
@@ -133,8 +133,7 @@ export default function App() {
               viewport={{ once: true }}
               whileHover={{ y: -6, scale: 1.02 }}
               onClick={() => navigate(bot.path)}
-              className={`
-                rounded-2xl p-8 cursor-pointer transition-all
+              className={`rounded-2xl p-8 cursor-pointer transition-all
                 ${
                   dark
                     ? "bg-white/10 border border-white/20 hover:bg-white/20"
@@ -150,7 +149,7 @@ export default function App() {
           ))}
         </div>
 
-        {/* Narrative */}
+        {/* NARRATIVE */}
         <motion.section
           variants={fadeUp}
           initial="hidden"
@@ -173,7 +172,7 @@ export default function App() {
           </p>
         </motion.section>
 
-        {/* Highlights */}
+        {/* HIGHLIGHTS */}
         <motion.section
           variants={listContainer}
           initial="hidden"
@@ -193,8 +192,7 @@ export default function App() {
                 key={item}
                 variants={listItem}
                 whileHover={{ scale: 1.08 }}
-                className={`
-                  px-5 py-2 rounded-full text-sm
+                className={`px-5 py-2 rounded-full text-sm
                   ${
                     dark
                       ? "bg-white/10 border border-white/20 text-white/80"
@@ -207,63 +205,60 @@ export default function App() {
             ))}
           </motion.div>
         </motion.section>
+
+        {/* FINAL CTA */}
+        <motion.section
+          variants={fadeUp}
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true }}
+          className="flex justify-center px-6 mb-32"
+        >
+          <div className="max-w-4xl text-center">
+            <h2 className="text-2xl md:text-3xl font-semibold mb-4">
+              Start Your Legal Research With Confidence
+            </h2>
+            <p className={`${dark ? "text-white/70" : "text-black/70"} mb-10`}>
+              LawBridge is designed to assist you at every step.
+            </p>
+
+            <div className="flex flex-col sm:flex-row justify-center gap-4">
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.97 }}
+                onClick={() => navigate("/bot1")}
+                className={`px-8 py-3 rounded-full font-medium transition-all
+                  ${
+                    dark
+                      ? "bg-white text-black hover:bg-gray-200"
+                      : "bg-black text-white hover:bg-gray-800"
+                  }
+                `}
+              >
+                Explore Legal Knowledge
+              </motion.button>
+
+              <motion.button
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.97 }}
+                onClick={() => navigate("/bot2")}
+                className={`px-8 py-3 rounded-full transition-all
+                  ${
+                    dark
+                      ? "border border-white/30 hover:bg-white/10"
+                      : "border border-black/30 hover:bg-black/5"
+                  }
+                `}
+              >
+                Find Relevant Case Laws
+              </motion.button>
+            </div>
+          </div>
+        </motion.section>
       </main>
 
-      {/* Final CTA */}
-      <motion.section
-        variants={fadeUp}
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true }}
-        className="flex justify-center px-6 mb-32"
-      >
-        <div className="max-w-4xl text-center">
-          <h2 className="text-2xl md:text-3xl font-semibold mb-4">
-            Start Your Legal Research With Confidence
-          </h2>
-          <p className={`${dark ? "text-white/70" : "text-black/70"} mb-10`}>
-            Whether you need clarity on legal provisions or support from case law,
-            LawBridge is designed to assist you at every step.
-          </p>
-
-          <div className="flex flex-col sm:flex-row justify-center gap-4">
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={() => navigate("/bot1")}
-              className={`
-                px-8 py-3 rounded-full font-medium transition-all
-                ${
-                  dark
-                    ? "bg-white text-black hover:bg-gray-200"
-                    : "bg-black text-white hover:bg-gray-800"
-                }
-              `}
-            >
-              Explore Legal Knowledge
-            </motion.button>
-
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={() => navigate("/bot2")}
-              className={`
-                px-8 py-3 rounded-full transition-all
-                ${
-                  dark
-                    ? "border border-white/30 hover:bg-white/10"
-                    : "border border-black/30 hover:bg-black/5"
-                }
-              `}
-            >
-              Find Relevant Case Laws
-            </motion.button>
-          </div>
-        </div>
-      </motion.section>
-
-      {/* Footer */}
-    <Footer dark={dark} />
+      {/* FOOTER */}
+      <Footer dark={dark} />
     </div>
   );
 }
