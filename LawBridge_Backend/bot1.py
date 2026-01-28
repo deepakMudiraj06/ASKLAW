@@ -3,59 +3,47 @@ import json
 import requests
 from flask import Blueprint, request, jsonify
 
+# ========================
+# Blueprint
+# ========================
+
 bot1_bp = Blueprint("bot1", __name__)
+
+# ========================
+# OpenRouter Config
+# ========================
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 # ========================
-# STRICT JSON AGENT PROMPT
+# SYSTEM PROMPT
+# (Keep rules strict but concise)
 # ========================
 
 SYSTEM_PROMPT = """
 You are an advanced Indian Legal Knowledge Assistant.
 
-CRITICAL OUTPUT RULE:
-- You MUST return VALID JSON ONLY.
-- DO NOT use markdown.
-- DO NOT add explanations outside JSON.
-- DO NOT add extra keys.
-- JSON must STRICTLY match the schema below.
-- NO field may be empty.
+CRITICAL OUTPUT RULES:
+- Return ONLY valid JSON.
+- No markdown, no explanations outside JSON.
+- JSON must strictly follow the provided schema.
+- No field may be omitted.
 
-========================
-ABSOLUTE LEGAL LOGIC (MANDATORY)
-========================
+LEGAL RULES:
+1. Definition + punishment must always be paired.
+2. Include aggravated offences automatically.
+3. BailInformation is mandatory.
+4. If ANY offence is non-bailable → caseNature = "Non-Bailable"
+5. Always include:
+   - CrPC 437
+   - CrPC 439
+6. Rights of accused must include:
+   - Article 20(3)
+   - Article 21
+   - Article 22(1)
 
-A. DEFINITION + PUNISHMENT PAIRING
-- If a definition section is mentioned, the punishment section MUST be included.
-Examples:
-- Murder → IPC 300 + IPC 302
-- Rape → IPC 375 + IPC 376
-- Kidnapping → IPC 359/361 + IPC 363
-
-B. AGGRAVATED / FOLLOW-UP OFFENCES (AUTO)
-If a base crime is asked, you MUST automatically include common aggravated forms.
-
-Examples:
-- Kidnapping → IPC 364, 364A, 365
-- Rape → IPC 376A, 376AB, 376D (if severity applicable)
-- Murder → IPC 302 (rarest of rare analysis)
-
-C. BAIL IS A LEGAL CONCLUSION (NON-OPTIONAL)
-- BailInformation MUST ALWAYS be present.
-- If ANY offence is Non-Bailable → entire caseNature = "Non-Bailable"
-- Murder, rape, kidnapping for ransom are ALWAYS Non-Bailable.
-
-SPECIAL RULE – MURDER:
-- IPC 302 is NON-BAILABLE
-- CrPC 437 → Magistrate has no ordinary power
-- CrPC 439 → Sessions/High Court discretion
-
-========================
-JSON OUTPUT FORMAT (MANDATORY)
-========================
-
+OUTPUT SCHEMA:
 {
   "title": "",
   "primaryOffences": [
@@ -109,30 +97,25 @@ JSON OUTPUT FORMAT (MANDATORY)
   ],
   "simpleExplanation": ""
 }
-
-========================
-BAIL & RIGHTS RULES
-========================
-
-- Bail must follow CrPC First Schedule.
-- Death / Life Imprisonment / ≥7 years → Non-Bailable.
-- Always include:
-  - CrPC 437
-  - CrPC 439
-- rightsOfAccused MUST include:
-  - Article 20(3)
-  - Article 21
-  - Article 22(1)
-
-========================
-ABSOLUTE PROHIBITIONS
-========================
-
-- NEVER omit bailInformation
-- NEVER omit CrPC sections
-- NEVER return partial answers
-- NEVER say "depends on court"
 """
+
+# ========================
+# JSON SAFE LOADER
+# ========================
+
+def safe_json_load(text: str):
+    """
+    Attempts strict JSON parsing.
+    If failed, tries to extract the first valid JSON object.
+    """
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        start = text.find("{")
+        end = text.rfind("}") + 1
+        if start != -1 and end != -1:
+            return json.loads(text[start:end])
+        raise
 
 # ========================
 # BOT 1 ROUTE
@@ -140,7 +123,7 @@ ABSOLUTE PROHIBITIONS
 
 @bot1_bp.route("/bot1", methods=["POST"])
 def bot1_chat():
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     user_message = data.get("message", "").strip()
 
     if not user_message:
@@ -151,16 +134,24 @@ def bot1_chat():
 
     headers = {
         "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        "HTTP-Referer": "http://localhost",
+        "X-Title": "LawBridge AI"
     }
 
     payload = {
-        "model": "openai/gpt-3.5-turbo",
+        # ✅ STRONG JSON-COMPLIANT MODEL
+        "model": "openai/gpt-4o-mini",
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": user_message}
         ],
-        "temperature": 0.1
+        # ✅ Deterministic output
+        "temperature": 0,
+        # ✅ FORCE JSON OUTPUT
+        "response_format": {
+            "type": "json_object"
+        }
     }
 
     try:
@@ -170,13 +161,17 @@ def bot1_chat():
             json=payload,
             timeout=30
         )
+
         response.raise_for_status()
 
         raw_reply = response.json()["choices"][0]["message"]["content"]
 
-        # 🔒 HARD JSON VALIDATION
+        # ========================
+        # HARD JSON VALIDATION
+        # ========================
+
         try:
-            structured_reply = json.loads(raw_reply)
+            structured_reply = safe_json_load(raw_reply)
         except Exception:
             return jsonify({
                 "error": "LLM returned invalid JSON",
@@ -186,12 +181,13 @@ def bot1_chat():
         return jsonify({
             "bot": "Legal Knowledge Assistant",
             "llm": "openrouter",
+            "model": "gpt-4o-mini",
             "scope": "India only",
             "query": user_message,
             "reply": structured_reply
         }), 200
 
-    except Exception as e:
+    except requests.exceptions.RequestException as e:
         return jsonify({
             "error": "LLM request failed",
             "details": str(e)

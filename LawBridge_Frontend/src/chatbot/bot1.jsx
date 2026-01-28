@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -18,7 +18,7 @@ import {
 const THEME_KEY = "chat_theme";
 
 /* =========================
-   Animation
+   ANIMATION
 ========================= */
 const messageAnim = {
   hidden: { opacity: 0, y: 14 },
@@ -26,11 +26,11 @@ const messageAnim = {
 };
 
 /* =========================
-   Skeleton Loader
+   SKELETON LOADER
 ========================= */
 const BotSkeleton = ({ isDark }) => (
   <div
-    className={`max-w-[85%] sm:max-w-[70%] rounded-2xl px-5 py-4 space-y-3 animate-pulse
+    className={`max-w-[80%] rounded-2xl px-5 py-4 space-y-3 animate-pulse
     ${
       isDark
         ? "bg-white/10 border border-white/20"
@@ -44,13 +44,72 @@ const BotSkeleton = ({ isDark }) => (
 );
 
 /* =========================
-   Title Generator
+   HELPERS
 ========================= */
 const generateChatTitle = (text, max = 32) => {
   const clean = text.replace(/\n/g, " ").trim();
   return clean.length > max ? clean.slice(0, max) + "…" : clean;
 };
 
+/* =========================
+   LEGAL RESPONSE FORMATTER
+========================= */
+const formatLegalResponse = (data) => {
+  if (!data || typeof data !== "object")
+    return "⚠️ Invalid legal response.";
+
+  let out = "";
+
+  if (data.title) out += `📌 ${data.title}\n\n`;
+
+  data.primaryOffences?.forEach((o, i) => {
+    out += `⚖️ Offence ${i + 1}: ${o.crime}\n`;
+    out += `📖 Act: ${o.act}\n`;
+    out += `📝 Definition: ${o.definition}\n\n`;
+
+    o.sections?.forEach((s) => {
+      out += `• Section ${s.section} – ${s.heading}\n`;
+      out += `  ${s.description}\n\n`;
+    });
+
+    if (o.punishment) {
+      out += `⛓️ Punishment:\n`;
+      out += `• Minimum: ${o.punishment.minimum}\n`;
+      out += `• Maximum: ${o.punishment.maximum}\n`;
+      out += `• Fine: ${o.punishment.fine}\n\n`;
+    }
+  });
+
+  if (data.bailInformation) {
+    out += `🟠 Bail Information\n`;
+    out += `• Case Nature: ${data.bailInformation.caseNature}\n`;
+    out += `• Reason: ${data.bailInformation.reason}\n\n`;
+
+    data.bailInformation.offenceWiseStatus?.forEach((b) => {
+      out += `• ${b.section} (${b.crime}): ${b.bailStatus}\n`;
+    });
+
+    out += `\n📜 CrPC Provisions:\n`;
+    data.bailInformation.crpcProvisions?.forEach((c) => {
+      out += `• ${c.section}: ${c.description}\n`;
+    });
+
+    out += `\n🛡️ Rights of Accused:\n`;
+    data.bailInformation.rightsOfAccused?.forEach((r) => {
+      out += `• ${r}\n`;
+    });
+  }
+
+  if (data.simpleExplanation) {
+    out += `\n🧠 Simple Explanation:\n${data.simpleExplanation}`;
+  }
+
+  return out.trim();
+};
+
+/* =========================
+   MAIN COMPONENT
+========================= */
 export default function Bot1() {
   const navigate = useNavigate();
   const bottomRef = useRef(null);
@@ -58,12 +117,11 @@ export default function Bot1() {
   const fileRef = useRef(null);
 
   /* =========================
-     THEME (SESSION)
+     THEME
 ========================= */
-  const [isDark, setIsDark] = useState(() => {
-    const stored = sessionStorage.getItem(THEME_KEY);
-    return stored ? stored === "dark" : true;
-  });
+  const [isDark, setIsDark] = useState(
+    () => sessionStorage.getItem(THEME_KEY) !== "light"
+  );
 
   useEffect(() => {
     sessionStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
@@ -72,10 +130,10 @@ export default function Bot1() {
   /* =========================
      SIDEBAR
 ========================= */
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   /* =========================
-     CHAT SYSTEM
+     CHAT STATE
 ========================= */
   const [chats, setChats] = useState(() => [
     {
@@ -93,8 +151,10 @@ export default function Bot1() {
   ]);
 
   const [activeChatId, setActiveChatId] = useState(chats[0].id);
-  const activeChat = chats.find((c) => c.id === activeChatId);
-  const messages = activeChat.messages;
+  const activeChat = useMemo(
+    () => chats.find((c) => c.id === activeChatId),
+    [chats, activeChatId]
+  );
 
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -104,41 +164,34 @@ export default function Bot1() {
 ========================= */
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isLoading]);
-
-  /* =========================
-     AUTO GROW TEXTAREA
-========================= */
-  useEffect(() => {
-    if (!textareaRef.current) return;
-    textareaRef.current.style.height = "auto";
-    textareaRef.current.style.height =
-      Math.min(textareaRef.current.scrollHeight, 160) + "px";
-  }, [input]);
+  }, [activeChat?.messages, isLoading]);
 
   /* =========================
      NEW CHAT
 ========================= */
   const createNewChat = () => {
-    const newChat = {
-      id: Date.now(),
-      title: "New Chat",
-      messages: [
-        {
-          id: Date.now() + 1,
-          role: "bot",
-          content:
-            "I assist with Indian law only — IPC, CrPC, Constitution, and Indian Acts.",
-        },
-      ],
-    };
-    setChats((prev) => [newChat, ...prev]);
-    setActiveChatId(newChat.id);
-    setIsSidebarOpen(false);
+    const id = Date.now();
+    setChats((prev) => [
+      {
+        id,
+        title: "New Chat",
+        messages: [
+          {
+            id: id + 1,
+            role: "bot",
+            content:
+              "I assist with Indian law only — IPC, CrPC, Constitution, and Indian Acts.",
+          },
+        ],
+      },
+      ...prev,
+    ]);
+    setActiveChatId(id);
+    setSidebarOpen(false);
   };
 
   /* =========================
-     SEND MESSAGE (API)
+     SEND MESSAGE
 ========================= */
   const sendMessage = async () => {
     if (!input.trim() || isLoading) return;
@@ -147,25 +200,23 @@ export default function Bot1() {
     setInput("");
     setIsLoading(true);
 
-    setChats((prev) => {
-      const current = prev.find((c) => c.id === activeChatId);
-      const isFirstUser =
-        current.title === "New Chat" &&
-        current.messages.every((m) => m.role !== "user");
-
-      const updated = {
-        ...current,
-        title: isFirstUser
-          ? generateChatTitle(userText)
-          : current.title,
-        messages: [
-          ...current.messages,
-          { id: Date.now(), role: "user", content: userText },
-        ],
-      };
-
-      return [updated, ...prev.filter((c) => c.id !== activeChatId)];
-    });
+    setChats((prev) =>
+      prev.map((c) =>
+        c.id === activeChatId
+          ? {
+              ...c,
+              title:
+                c.title === "New Chat"
+                  ? generateChatTitle(userText)
+                  : c.title,
+              messages: [
+                ...c.messages,
+                { id: Date.now(), role: "user", content: userText },
+              ],
+            }
+          : c
+      )
+    );
 
     try {
       const res = await fetch("http://localhost:5000/bot1", {
@@ -176,40 +227,49 @@ export default function Bot1() {
 
       const data = await res.json();
 
-      setChats((prev) => {
-        const current = prev.find((c) => c.id === activeChatId);
-        const updated = {
-          ...current,
-          messages: [
-            ...current.messages,
-            { id: Date.now() + 1, role: "bot", content: data.reply },
-          ],
-        };
-        return [updated, ...prev.filter((c) => c.id !== activeChatId)];
-      });
+      setChats((prev) =>
+        prev.map((c) =>
+          c.id === activeChatId
+            ? {
+                ...c,
+                messages: [
+                  ...c.messages,
+                  {
+                    id: Date.now() + 1,
+                    role: "bot",
+                    content: formatLegalResponse(data.reply),
+                    raw: data.reply,
+                  },
+                ],
+              }
+            : c
+        )
+      );
     } catch {
-      setChats((prev) => {
-        const current = prev.find((c) => c.id === activeChatId);
-        const updated = {
-          ...current,
-          messages: [
-            ...current.messages,
-            {
-              id: Date.now() + 2,
-              role: "bot",
-              content: "⚠️ Unable to connect to server.",
-            },
-          ],
-        };
-        return [updated, ...prev.filter((c) => c.id !== activeChatId)];
-      });
+      setChats((prev) =>
+        prev.map((c) =>
+          c.id === activeChatId
+            ? {
+                ...c,
+                messages: [
+                  ...c.messages,
+                  {
+                    id: Date.now() + 2,
+                    role: "bot",
+                    content: "⚠️ Unable to connect to server.",
+                  },
+                ],
+              }
+            : c
+        )
+      );
     } finally {
       setIsLoading(false);
     }
   };
 
   /* =========================
-     ENTER KEY HANDLER
+     KEY HANDLER
 ========================= */
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -229,27 +289,27 @@ export default function Bot1() {
   return (
     <div className={`min-h-screen ${pageBg}`}>
       {/* MOBILE OVERLAY */}
-      {isSidebarOpen && (
+      {sidebarOpen && (
         <div
           className="fixed inset-0 bg-black/50 z-40 md:hidden"
-          onClick={() => setIsSidebarOpen(false)}
+          onClick={() => setSidebarOpen(false)}
         />
       )}
 
       {/* SIDEBAR */}
-      <div
-        className={`fixed left-0 top-0 h-screen w-[300px] z-50 transition-transform
-        ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}
+      <aside
+        className={`fixed left-0 top-0 h-full w-[300px] z-50 transform transition-transform
+        ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}
         md:translate-x-0
         ${
           isDark
-            ? "bg-[#0d0d0d]/95 border-r border-white/10"
+            ? "bg-[#0d0d0d] border-r border-white/10"
             : "bg-white border-r border-black/10"
         }`}
       >
         <div className="px-4 py-3 border-b flex justify-between">
-          <span className="font-semibold text-sm">Conversations</span>
-          <button className="md:hidden" onClick={() => setIsSidebarOpen(false)}>
+          <span className="font-semibold text-sm">Chats</span>
+          <button className="md:hidden" onClick={() => setSidebarOpen(false)}>
             <X size={18} />
           </button>
         </div>
@@ -269,7 +329,7 @@ export default function Bot1() {
               key={c.id}
               onClick={() => {
                 setActiveChatId(c.id);
-                setIsSidebarOpen(false);
+                setSidebarOpen(false);
               }}
               className={`w-full text-left px-4 py-2.5 rounded-2xl text-sm
               ${
@@ -284,17 +344,20 @@ export default function Bot1() {
             </button>
           ))}
         </div>
-      </div>
+      </aside>
 
       {/* MAIN */}
-      <div className="md:ml-[300px]">
+      <main className="md:ml-[300px]">
         {/* HEADER */}
-        <div
+        <header
           className={`fixed top-0 left-0 right-0 md:left-[300px] z-30 border-b ${headerBg}`}
         >
           <div className="max-w-3xl mx-auto px-4 py-3 flex justify-between">
             <div className="flex items-center gap-3">
-              <button className="md:hidden" onClick={() => setIsSidebarOpen(true)}>
+              <button
+                className="md:hidden"
+                onClick={() => setSidebarOpen(true)}
+              >
                 <Menu size={20} />
               </button>
               <button onClick={() => navigate("/")}>
@@ -305,13 +368,13 @@ export default function Bot1() {
               {isDark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
           </div>
-        </div>
+        </header>
 
         {/* CHAT */}
         <div className={`pt-[64px] pb-[140px] ${chatBg} min-h-screen`}>
           <div className="max-w-3xl mx-auto px-3 space-y-5">
             <AnimatePresence>
-              {messages.map((m) => (
+              {activeChat.messages.map((m) => (
                 <motion.div
                   key={m.id}
                   variants={messageAnim}
@@ -322,7 +385,7 @@ export default function Bot1() {
                   }`}
                 >
                   <div
-                    className={`px-5 py-3 rounded-2xl text-sm max-w-[85%]
+                    className={`px-5 py-3 rounded-2xl text-sm max-w-[85%] whitespace-pre-wrap
                     ${
                       m.role === "user"
                         ? "bg-blue-500 text-white"
@@ -350,38 +413,34 @@ export default function Bot1() {
             <div
               className={`flex items-center gap-3 rounded-2xl px-4 py-3 ${inputBg}`}
             >
-              {/* MIC */}
-              <button className="opacity-60 hover:opacity-100 flex-shrink-0">
+              <button className="opacity-60">
                 <Mic size={18} />
               </button>
 
-              {/* UPLOAD */}
               <button
                 onClick={() => fileRef.current.click()}
-                className="opacity-60 hover:opacity-100 flex-shrink-0"
+                className="opacity-60"
               >
                 <Upload size={18} />
               </button>
               <input ref={fileRef} type="file" hidden />
 
-              {/* TEXT */}
               <textarea
                 ref={textareaRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="Ask something…"
-                className="flex-1 min-w-0 bg-transparent resize-none outline-none text-sm"
+                className="flex-1 bg-transparent resize-none outline-none text-sm"
               />
 
-              {/* SEND */}
-              <button onClick={sendMessage} className="flex-shrink-0">
+              <button onClick={sendMessage}>
                 <Send size={16} />
               </button>
             </div>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
