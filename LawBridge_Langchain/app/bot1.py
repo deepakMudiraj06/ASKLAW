@@ -1,0 +1,66 @@
+import os
+import requests
+
+from dotenv import load_dotenv
+
+from app.agentPrompt import build_messages
+from app.utils import safe_json_load
+
+load_dotenv()
+
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+
+class Bot1Service:
+
+    @staticmethod
+    def run(user_message: str):
+
+        if not OPENROUTER_API_KEY:
+            return {"error": "OPENROUTER_API_KEY not loaded"}
+
+        headers = {
+            "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+            "Content-Type": "application/json",
+            "HTTP-Referer": "http://localhost",
+            "X-Title": "LawBridge AI"
+        }
+
+        payload = {
+            "model": "openai/gpt-4o-mini",
+            "messages": build_messages(user_message),
+            "temperature": 0,
+            "response_format": {
+                "type": "json_object"
+            }
+        }
+
+        try:
+            response = requests.post(
+                OPENROUTER_URL,
+                headers=headers,
+                json=payload,
+                timeout=30
+            )
+
+            response.raise_for_status()
+
+            raw_reply = response.json()["choices"][0]["message"]["content"]
+
+            structured_reply = safe_json_load(raw_reply)
+
+            return {
+                "bot": "Legal Knowledge Assistant",
+                "llm": "openrouter",
+                "model": "gpt-4o-mini",
+                "scope": "India only",
+                "query": user_message,
+                "reply": structured_reply
+            }
+
+        except Exception as e:
+            return {
+                "error": "LLM request failed",
+                "details": str(e)
+            }
