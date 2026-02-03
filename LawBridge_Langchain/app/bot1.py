@@ -1,8 +1,9 @@
 import os
 import requests
-
 from dotenv import load_dotenv
 
+from app.database import get_db
+from app.models import chat_record
 from app.agentPrompt import build_messages
 from app.utils import safe_json_load
 
@@ -49,6 +50,14 @@ class Bot1Service:
             raw_reply = response.json()["choices"][0]["message"]["content"]
 
             structured_reply = safe_json_load(raw_reply)
+
+            # -------- SAVE TO MONGODB --------
+            db = get_db()
+            collection = db["chat_history"]
+
+            record = chat_record(user_message, structured_reply)
+            collection.insert_one(record)
+            # --------------------------------
 
             return {
                 "bot": "Legal Knowledge Assistant",
