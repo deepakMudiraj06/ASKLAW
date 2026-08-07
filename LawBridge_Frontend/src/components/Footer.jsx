@@ -48,7 +48,7 @@ export default function Footer({ dark }) {
                 dark ? "text-white" : "text-black"
               }`}
             >
-              LawBridge
+              AskLaw
             </h2>
             <p className="leading-relaxed">
               Where legal knowledge transforms into meaningful legal action.
@@ -93,7 +93,7 @@ export default function Footer({ dark }) {
             >
               Contact
             </p>
-            <p>support@lawbridge.ai</p>
+            <p>support@AskLaw.ai</p>
             <p className={dark ? "text-white/50 text-xs mt-2" : "text-black/50 text-xs mt-2"}>
               Support available during business hours
             </p>
@@ -112,9 +112,9 @@ export default function Footer({ dark }) {
               dark ? "text-white/80" : "text-black/80"
             }`}
           >
-            LawBridge is built to support clarity, confidence, and correctness in legal work.
+            AskLaw is built to support clarity, confidence, and correctness in legal work.
           </p>
-          © {new Date().getFullYear()} LawBridge · Built for the Indian legal ecosystem
+          © {new Date().getFullYear()} AskLaw · Built for the Indian legal ecosystem
         </div>
 
       </div>

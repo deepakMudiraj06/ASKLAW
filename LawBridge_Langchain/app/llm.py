@@ -14,7 +14,7 @@ def get_llm():
     llm = ChatOpenAI(
         openai_api_base="https://openrouter.ai/api/v1",
         openai_api_key=OPENROUTER_API_KEY,
-        model_name="gpt-3.5-turbo"
+        model_name="gpt-4o-mini"
     )
 
     return llm

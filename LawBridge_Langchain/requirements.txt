@@ -5,5 +5,7 @@ python-dotenv
 langchain
 langchain-core
 langchain-openai
+
 pydantic
 requests
+pymongo

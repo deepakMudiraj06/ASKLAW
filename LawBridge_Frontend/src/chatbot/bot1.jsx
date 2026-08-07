@@ -1,47 +1,300 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   ArrowLeft,
   Mic,
-  Upload,
+  Paperclip,
   Send,
   Sun,
   Moon,
   Menu,
   X,
+  Scale,
+  Copy,
+  Check,
+  Plus,
 } from "lucide-react";
 
 /* =========================
    CONSTANTS
 ========================= */
 const THEME_KEY = "chat_theme";
+const BRAND = "AskLaw";
+const GREETING =
+  "I assist with Indian law only — IPC, CrPC, the Constitution, and Indian Acts.";
+
+const SUGGESTIONS = [
+  "What does Section 302 IPC cover?",
+  "Explain the bail process in a criminal case",
+  "What are my rights if I'm arrested?",
+  "Difference between an FIR and a complaint",
+];
 
 /* =========================
-   ANIMATION
+   ANIMATION VARIANTS
 ========================= */
-const messageAnim = {
-  hidden: { opacity: 0, y: 14 },
-  visible: { opacity: 1, y: 0 },
+const messageVariants = {
+  hidden: { opacity: 0, y: 10 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] } },
+};
+
+const heroContainer = {
+  hidden: {},
+  visible: { transition: { staggerChildren: 0.045, delayChildren: 0.05 } },
+};
+
+const heroLetter = {
+  hidden: { opacity: 0, y: 12 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: [0.22, 1, 0.36, 1] } },
+};
+
+const listStagger = {
+  hidden: {},
+  visible: { transition: { staggerChildren: 0.05 } },
 };
 
 /* =========================
-   SKELETON LOADER
+   BRAND MARK
 ========================= */
-const BotSkeleton = ({ isDark }) => (
+const BrandMark = ({ size = "md", animated = false, replayKey }) => {
+  const reduceMotion = useReducedMotion();
+  const dims = size === "lg" ? "w-7 h-7" : "w-4 h-4";
+  const text = size === "lg" ? "text-4xl md:text-5xl" : "text-base";
+
+  if (!animated || reduceMotion) {
+    return (
+      <span className={`inline-flex items-center gap-2 font-serif tracking-tight ${text}`}>
+        <Scale className={dims} strokeWidth={1.5} />
+        {BRAND}
+      </span>
+    );
+  }
+
+  return (
+    <motion.span
+      key={replayKey}
+      variants={heroContainer}
+      initial="hidden"
+      animate="visible"
+      className={`inline-flex items-center gap-2 font-serif tracking-tight ${text}`}
+    >
+      <motion.span variants={heroLetter}>
+        <Scale className={dims} strokeWidth={1.5} />
+      </motion.span>
+      {BRAND.split("").map((ch, i) => (
+        <motion.span key={i} variants={heroLetter} className="inline-block">
+          {ch}
+        </motion.span>
+      ))}
+    </motion.span>
+  );
+};
+
+/* =========================
+   THINKING INDICATOR
+========================= */
+const ThinkingIndicator = ({ isDark }) => (
   <div
-    className={`max-w-[80%] rounded-2xl px-5 py-4 space-y-3 animate-pulse
-    ${
-      isDark
-        ? "bg-white/10 border border-white/20"
-        : "bg-black/5 border border-black/10"
-    }`}
+    className={`inline-flex items-center gap-3 rounded-2xl px-5 py-4 border
+    ${isDark ? "bg-white/[0.04] border-white/10" : "bg-black/[0.02] border-black/10"}`}
   >
-    <div className="h-4 w-2/3 bg-current opacity-20 rounded" />
-    <div className="h-4 w-3/4 bg-current opacity-20 rounded" />
-    <div className="h-4 w-full bg-current opacity-20 rounded" />
+    <span className="flex gap-1">
+      {[0, 1, 2].map((i) => (
+        <motion.span
+          key={i}
+          className={`w-1.5 h-1.5 rounded-full ${isDark ? "bg-white/70" : "bg-black/70"}`}
+          animate={{ opacity: [0.25, 1, 0.25], y: [0, -3, 0] }}
+          transition={{ duration: 1, repeat: Infinity, delay: i * 0.15, ease: "easeInOut" }}
+        />
+      ))}
+    </span>
+    <span className="text-xs tracking-wide opacity-60 font-mono">reviewing provisions…</span>
   </div>
 );
+
+/* =========================
+   DIVIDER
+========================= */
+const HairlineDivider = ({ isDark, className = "" }) => (
+  <div className={`h-px w-full ${isDark ? "bg-white/10" : "bg-black/10"} ${className}`} />
+);
+
+/* =========================
+   STRUCTURED LEGAL RESPONSE
+========================= */
+const isValidLegalData = (d) => d && typeof d === "object";
+
+const Eyebrow = ({ children, isDark }) => (
+  <p className={`font-mono text-[11px] uppercase tracking-[0.14em] mb-1.5 ${isDark ? "text-white/45" : "text-black/45"}`}>
+    {children}
+  </p>
+);
+
+const LegalResponse = ({ data, isDark }) => {
+  if (!isValidLegalData(data)) return null;
+
+  const {
+    title,
+    primaryOffences = [],
+    bailInformation,
+    simpleExplanation,
+  } = data;
+
+  const subtleBorder = isDark ? "border-white/10" : "border-black/10";
+  const mutedText = isDark ? "text-white/55" : "text-black/55";
+
+  return (
+    <div className="space-y-6">
+      {title && (
+        <h3 className="font-serif text-xl leading-snug">{title}</h3>
+      )}
+
+      {primaryOffences.map((o, i) => (
+        <div key={i} className={`space-y-3 ${i > 0 ? `pt-5 border-t ${subtleBorder}` : ""}`}>
+          <div>
+            <Eyebrow isDark={isDark}>Offence {i + 1}</Eyebrow>
+            <p className="font-serif text-lg">{o.crime}</p>
+            {o.act && <p className={`text-xs font-mono mt-0.5 ${mutedText}`}>{o.act}</p>}
+          </div>
+
+          {o.definition && (
+            <p className={`text-sm leading-relaxed ${isDark ? "text-white/75" : "text-black/75"}`}>
+              {o.definition}
+            </p>
+          )}
+
+          {o.sections?.length > 0 && (
+            <div className="space-y-2.5">
+              {o.sections.map((s, si) => (
+                <div key={si} className="flex gap-3">
+                  <span
+                    className={`shrink-0 h-fit font-mono text-[11px] px-2 py-1 rounded-md border ${subtleBorder} ${mutedText}`}
+                  >
+                    §{s.section}
+                  </span>
+                  <div className="text-sm">
+                    <p className="font-medium">{s.heading}</p>
+                    {s.description && (
+                      <p className={`mt-0.5 leading-relaxed ${mutedText}`}>{s.description}</p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {o.punishment && (
+            <div className={`grid grid-cols-3 gap-px rounded-xl overflow-hidden border ${subtleBorder}`}>
+              {[
+                ["Minimum", o.punishment.minimum],
+                ["Maximum", o.punishment.maximum],
+                ["Fine", o.punishment.fine],
+              ].map(([label, val], vi) => (
+                <div key={vi} className={`px-3 py-2.5 ${isDark ? "bg-white/[0.03]" : "bg-black/[0.02]"}`}>
+                  <p className={`text-[10px] uppercase tracking-wide ${mutedText}`}>{label}</p>
+                  <p className="font-mono text-sm mt-0.5">{val || "—"}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+
+      {bailInformation && (
+        <div className={`space-y-3 pt-5 border-t ${subtleBorder}`}>
+          <Eyebrow isDark={isDark}>Bail Information</Eyebrow>
+
+          {bailInformation.caseNature && (
+            <p className="text-sm">
+              <span className="font-medium">{bailInformation.caseNature}</span>
+              {bailInformation.reason && (
+                <span className={mutedText}> — {bailInformation.reason}</span>
+              )}
+            </p>
+          )}
+
+          {bailInformation.offenceWiseStatus?.length > 0 && (
+            <div className="space-y-1.5">
+              {bailInformation.offenceWiseStatus.map((b, bi) => (
+                <div
+                  key={bi}
+                  className={`flex items-center justify-between text-sm rounded-lg border px-3 py-2 ${subtleBorder}`}
+                >
+                  <span>
+                    <span className="font-mono text-xs mr-2">{b.section}</span>
+                    {b.crime}
+                  </span>
+                  <span
+                    className={`text-xs font-mono px-2 py-0.5 rounded-full border ${
+                      /non/i.test(b.bailStatus || "") ? "border-dashed" : "border-solid"
+                    } ${subtleBorder}`}
+                  >
+                    {b.bailStatus}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {bailInformation.crpcProvisions?.length > 0 && (
+            <div className="space-y-1.5 text-sm">
+              {bailInformation.crpcProvisions.map((c, ci) => (
+                <p key={ci} className={mutedText}>
+                  <span className="font-mono text-xs mr-2">{c.section}</span>
+                  {c.description}
+                </p>
+              ))}
+            </div>
+          )}
+
+          {bailInformation.rightsOfAccused?.length > 0 && (
+            <ul className="text-sm space-y-1.5">
+              {bailInformation.rightsOfAccused.map((r, ri) => (
+                <li key={ri} className="flex gap-2">
+                  <span className="opacity-40">—</span>
+                  <span className={isDark ? "text-white/75" : "text-black/75"}>{r}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {simpleExplanation && (
+        <div className={`pt-5 border-t ${subtleBorder}`}>
+          <Eyebrow isDark={isDark}>In Plain Terms</Eyebrow>
+          <p className="font-serif italic text-[15px] leading-relaxed">{simpleExplanation}</p>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* =========================
+   COPY BUTTON
+========================= */
+const CopyButton = ({ getText, isDark }) => {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(getText());
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        } catch {
+          /* clipboard unavailable */
+        }
+      }}
+      title="Copy response"
+      className={`opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity
+      p-1.5 rounded-lg ${isDark ? "hover:bg-white/10" : "hover:bg-black/5"}`}
+    >
+      {copied ? <Check size={13} /> : <Copy size={13} />}
+    </button>
+  );
+};
 
 /* =========================
    HELPERS
@@ -51,60 +304,15 @@ const generateChatTitle = (text, max = 32) => {
   return clean.length > max ? clean.slice(0, max) + "…" : clean;
 };
 
-/* =========================
-   LEGAL RESPONSE FORMATTER
-========================= */
-const formatLegalResponse = (data) => {
-  if (!data || typeof data !== "object")
-    return "⚠️ Invalid legal response.";
-
-  let out = "";
-
-  if (data.title) out += `📌 ${data.title}\n\n`;
-
-  data.primaryOffences?.forEach((o, i) => {
-    out += `⚖️ Offence ${i + 1}: ${o.crime}\n`;
-    out += `📖 Act: ${o.act}\n`;
-    out += `📝 Definition: ${o.definition}\n\n`;
-
-    o.sections?.forEach((s) => {
-      out += `• Section ${s.section} – ${s.heading}\n`;
-      out += `  ${s.description}\n\n`;
-    });
-
-    if (o.punishment) {
-      out += `⛓️ Punishment:\n`;
-      out += `• Minimum: ${o.punishment.minimum}\n`;
-      out += `• Maximum: ${o.punishment.maximum}\n`;
-      out += `• Fine: ${o.punishment.fine}\n\n`;
+const textForCopy = (m) => {
+  if (m.raw && isValidLegalData(m.raw)) {
+    try {
+      return JSON.stringify(m.raw, null, 2);
+    } catch {
+      return m.content || "";
     }
-  });
-
-  if (data.bailInformation) {
-    out += `🟠 Bail Information\n`;
-    out += `• Case Nature: ${data.bailInformation.caseNature}\n`;
-    out += `• Reason: ${data.bailInformation.reason}\n\n`;
-
-    data.bailInformation.offenceWiseStatus?.forEach((b) => {
-      out += `• ${b.section} (${b.crime}): ${b.bailStatus}\n`;
-    });
-
-    out += `\n📜 CrPC Provisions:\n`;
-    data.bailInformation.crpcProvisions?.forEach((c) => {
-      out += `• ${c.section}: ${c.description}\n`;
-    });
-
-    out += `\n🛡️ Rights of Accused:\n`;
-    data.bailInformation.rightsOfAccused?.forEach((r) => {
-      out += `• ${r}\n`;
-    });
   }
-
-  if (data.simpleExplanation) {
-    out += `\n🧠 Simple Explanation:\n${data.simpleExplanation}`;
-  }
-
-  return out.trim();
+  return m.content || "";
 };
 
 /* =========================
@@ -115,41 +323,27 @@ export default function Bot1() {
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
   const fileRef = useRef(null);
+  const reduceMotion = useReducedMotion();
 
-  /* =========================
-     THEME
-========================= */
+  /* THEME */
   const [isDark, setIsDark] = useState(
     () => sessionStorage.getItem(THEME_KEY) !== "light"
   );
-
   useEffect(() => {
     sessionStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
   }, [isDark]);
 
-  /* =========================
-     SIDEBAR
-========================= */
+  /* SIDEBAR */
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  /* =========================
-     CHAT STATE
-========================= */
-  const [chats, setChats] = useState(() => [
-    {
-      id: Date.now(),
-      title: "New Chat",
-      messages: [
-        {
-          id: 1,
-          role: "bot",
-          content:
-            "I assist with Indian law only — IPC, CrPC, Constitution, and Indian Acts.",
-        },
-      ],
-    },
-  ]);
+  /* CHAT STATE */
+  const makeChat = () => ({
+    id: Date.now(),
+    title: BRAND,
+    messages: [{ id: Date.now() + 1, role: "bot", content: GREETING }],
+  });
 
+  const [chats, setChats] = useState(() => [makeChat()]);
   const [activeChatId, setActiveChatId] = useState(chats[0].id);
   const activeChat = useMemo(
     () => chats.find((c) => c.id === activeChatId),
@@ -159,44 +353,35 @@ export default function Bot1() {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
-  /* =========================
-     AUTO SCROLL
-========================= */
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [activeChat?.messages, isLoading]);
+  const isFreshChat = activeChat?.messages.length === 1 && activeChat.title === BRAND;
 
-  /* =========================
-     NEW CHAT
-========================= */
+  /* AUTOSIZE TEXTAREA */
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 160) + "px";
+  }, [input]);
+
+  /* AUTO SCROLL */
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+  }, [activeChat?.messages, isLoading, reduceMotion]);
+
+  /* NEW CHAT */
   const createNewChat = () => {
-    const id = Date.now();
-    setChats((prev) => [
-      {
-        id,
-        title: "New Chat",
-        messages: [
-          {
-            id: id + 1,
-            role: "bot",
-            content:
-              "I assist with Indian law only — IPC, CrPC, Constitution, and Indian Acts.",
-          },
-        ],
-      },
-      ...prev,
-    ]);
-    setActiveChatId(id);
+    const chat = makeChat();
+    setChats((prev) => [chat, ...prev]);
+    setActiveChatId(chat.id);
     setSidebarOpen(false);
+    textareaRef.current?.focus();
   };
 
-  /* =========================
-     SEND MESSAGE
-========================= */
-  const sendMessage = async () => {
-    if (!input.trim() || isLoading) return;
+  /* SEND MESSAGE */
+  const sendMessage = async (overrideText) => {
+    const userText = (overrideText ?? input).trim();
+    if (!userText || isLoading) return;
 
-    const userText = input.trim();
     setInput("");
     setIsLoading(true);
 
@@ -205,10 +390,7 @@ export default function Bot1() {
         c.id === activeChatId
           ? {
               ...c,
-              title:
-                c.title === "New Chat"
-                  ? generateChatTitle(userText)
-                  : c.title,
+              title: c.title === BRAND ? generateChatTitle(userText) : c.title,
               messages: [
                 ...c.messages,
                 { id: Date.now(), role: "user", content: userText },
@@ -224,7 +406,6 @@ export default function Bot1() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: userText }),
       });
-
       const data = await res.json();
 
       setChats((prev) =>
@@ -237,7 +418,7 @@ export default function Bot1() {
                   {
                     id: Date.now() + 1,
                     role: "bot",
-                    content: formatLegalResponse(data.reply),
+                    content: data?.reply?.simpleExplanation || "",
                     raw: data.reply,
                   },
                 ],
@@ -256,7 +437,7 @@ export default function Bot1() {
                   {
                     id: Date.now() + 2,
                     role: "bot",
-                    content: "⚠️ Unable to connect to server.",
+                    content: "Unable to reach the server. Please try again in a moment.",
                   },
                 ],
               }
@@ -268,9 +449,6 @@ export default function Bot1() {
     }
   };
 
-  /* =========================
-     KEY HANDLER
-========================= */
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -278,38 +456,37 @@ export default function Bot1() {
     }
   };
 
-  /* =========================
-     THEME CLASSES
-========================= */
-  const pageBg = isDark ? "bg-black text-white" : "bg-gray-100 text-black";
-  const headerBg = isDark ? "bg-[#111]" : "bg-white";
-  const chatBg = isDark ? "bg-[#0d0d0d]" : "bg-gray-100";
-  const inputBg = isDark ? "bg-white/5" : "bg-black/5";
+  /* THEME CLASSES */
+  const pageBg = isDark ? "bg-black text-white" : "bg-white text-black";
+  const headerBg = isDark ? "bg-black/90 backdrop-blur border-white/10" : "bg-white/90 backdrop-blur border-black/10";
+  const chatBg = isDark ? "bg-black" : "bg-white";
+  const sidebarBg = isDark ? "bg-black border-white/10" : "bg-white border-black/10";
+  const inputWrap = isDark ? "bg-white/[0.04] border-white/10 focus-within:border-white/30" : "bg-black/[0.02] border-black/10 focus-within:border-black/30";
+  const iconBtn = isDark ? "hover:bg-white/10 text-white/70 hover:text-white" : "hover:bg-black/5 text-black/60 hover:text-black";
+  const ring = isDark ? "focus-visible:ring-white/40" : "focus-visible:ring-black/40";
 
   return (
-    <div className={`min-h-screen ${pageBg}`}>
-      {/* MOBILE OVERLAY */}
+    <div className={`min-h-screen ${pageBg} font-sans`}>
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/50 z-40 md:hidden"
+          className="fixed inset-0 bg-black/60 z-40 md:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       {/* SIDEBAR */}
       <aside
-        className={`fixed left-0 top-0 h-full w-[300px] z-50 transform transition-transform
-        ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}
-        md:translate-x-0
-        ${
-          isDark
-            ? "bg-[#0d0d0d] border-r border-white/10"
-            : "bg-white border-r border-black/10"
-        }`}
+        className={`fixed left-0 top-0 h-full w-[280px] z-50 border-r flex flex-col
+        transform transition-transform duration-300 ease-out
+        ${sidebarOpen ? "translate-x-0" : "-translate-x-full"} md:translate-x-0 ${sidebarBg}`}
       >
-        <div className="px-4 py-3 border-b flex justify-between">
-          <span className="font-semibold text-sm">Chats</span>
-          <button className="md:hidden" onClick={() => setSidebarOpen(false)}>
+        <div className={`px-5 py-4 flex items-center justify-between border-b ${isDark ? "border-white/10" : "border-black/10"}`}>
+          <BrandMark />
+          <button
+            className={`md:hidden p-1 rounded-lg ${iconBtn}`}
+            onClick={() => setSidebarOpen(false)}
+            title="Close menu"
+          >
             <X size={18} />
           </button>
         </div>
@@ -317,13 +494,14 @@ export default function Bot1() {
         <div className="p-4">
           <button
             onClick={createNewChat}
-            className="w-full bg-blue-600 text-white rounded-2xl py-2.5"
+            className={`w-full flex items-center justify-center gap-2 rounded-2xl py-2.5 text-sm font-medium border transition-colors
+            ${isDark ? "border-white/15 hover:bg-white hover:text-black" : "border-black/15 hover:bg-black hover:text-white"}`}
           >
-            + New Chat
+            <Plus size={15} /> New chat
           </button>
         </div>
 
-        <div className="px-2 space-y-1 overflow-y-auto">
+        <div className="px-2 space-y-1 overflow-y-auto flex-1">
           {chats.map((c) => (
             <button
               key={c.id}
@@ -331,113 +509,191 @@ export default function Bot1() {
                 setActiveChatId(c.id);
                 setSidebarOpen(false);
               }}
-              className={`w-full text-left px-4 py-2.5 rounded-2xl text-sm
+              className={`w-full text-left px-4 py-2.5 rounded-xl text-sm truncate transition-colors
               ${
                 c.id === activeChatId
                   ? isDark
                     ? "bg-white/10"
-                    : "bg-black/5"
-                  : "hover:bg-black/5"
+                    : "bg-black/[0.06]"
+                  : isDark
+                  ? "hover:bg-white/5 text-white/70"
+                  : "hover:bg-black/[0.03] text-black/70"
               }`}
             >
               {c.title}
             </button>
           ))}
         </div>
+
+        <div className={`p-4 border-t ${isDark ? "border-white/10" : "border-black/10"}`}>
+          <button
+            onClick={() => setIsDark((v) => !v)}
+            className={`w-full flex items-center gap-2 justify-center rounded-xl py-2 text-xs ${iconBtn}`}
+          >
+            {isDark ? <Sun size={14} /> : <Moon size={14} />}
+            {isDark ? "Light mode" : "Dark mode"}
+          </button>
+        </div>
       </aside>
 
       {/* MAIN */}
-      <main className="md:ml-[300px]">
+      <main className="md:ml-[280px]">
         {/* HEADER */}
-        <header
-          className={`fixed top-0 left-0 right-0 md:left-[300px] z-30 border-b ${headerBg}`}
-        >
-          <div className="max-w-3xl mx-auto px-4 py-3 flex justify-between">
+        <header className={`fixed top-0 left-0 right-0 md:left-[280px] z-30 border-b ${headerBg}`}>
+          <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <button
-                className="md:hidden"
-                onClick={() => setSidebarOpen(true)}
-              >
-                <Menu size={20} />
+              <button className={`md:hidden p-1.5 rounded-lg ${iconBtn}`} onClick={() => setSidebarOpen(true)}>
+                <Menu size={19} />
               </button>
-              <button onClick={() => navigate("/")}>
-                <ArrowLeft size={20} />
+              <button className={`p-1.5 rounded-lg ${iconBtn}`} onClick={() => navigate("/")} title="Back">
+                <ArrowLeft size={19} />
               </button>
+              <span className="hidden md:inline-flex opacity-90">
+                <BrandMark />
+              </span>
             </div>
-            <button onClick={() => setIsDark(!isDark)}>
+            <button
+              className={`p-1.5 rounded-lg ${iconBtn}`}
+              onClick={() => setIsDark(!isDark)}
+              title="Toggle theme"
+            >
               {isDark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
           </div>
         </header>
 
         {/* CHAT */}
-        <div className={`pt-[64px] pb-[140px] ${chatBg} min-h-screen`}>
-          <div className="max-w-3xl mx-auto px-3 space-y-5">
-            <AnimatePresence>
-              {activeChat.messages.map((m) => (
+        <div className={`pt-[68px] pb-[150px] ${chatBg} min-h-screen`}>
+          <div className="max-w-3xl mx-auto px-4">
+            {isFreshChat ? (
+              <motion.div
+                initial="hidden"
+                animate="visible"
+                variants={heroContainer}
+                className="flex flex-col items-center text-center pt-20 md:pt-28"
+              >
+                <BrandMark size="lg" animated replayKey={activeChatId} />
+                <motion.p
+                  variants={heroLetter}
+                  className={`mt-4 max-w-md text-sm leading-relaxed ${isDark ? "text-white/55" : "text-black/55"}`}
+                >
+                  {GREETING}
+                </motion.p>
+
                 <motion.div
-                  key={m.id}
-                  variants={messageAnim}
+                  variants={listStagger}
                   initial="hidden"
                   animate="visible"
-                  className={`flex ${
-                    m.role === "user" ? "justify-end" : "justify-start"
-                  }`}
+                  className="mt-9 grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full max-w-lg"
                 >
-                  <div
-                    className={`px-5 py-3 rounded-2xl text-sm max-w-[85%] whitespace-pre-wrap
-                    ${
-                      m.role === "user"
-                        ? "bg-blue-500 text-white"
-                        : isDark
-                        ? "bg-white/10"
-                        : "bg-white shadow-sm"
-                    }`}
-                  >
-                    {m.content}
-                  </div>
+                  {SUGGESTIONS.map((s, i) => (
+                    <motion.button
+                      key={i}
+                      variants={messageVariants}
+                      whileHover={{ y: -2 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={() => {
+                        setInput(s);
+                        textareaRef.current?.focus();
+                      }}
+                      className={`text-left text-sm px-4 py-3 rounded-2xl border transition-colors
+                      ${isDark ? "border-white/10 hover:border-white/25 hover:bg-white/[0.03]" : "border-black/10 hover:border-black/25 hover:bg-black/[0.02]"}`}
+                    >
+                      {s}
+                    </motion.button>
+                  ))}
                 </motion.div>
-              ))}
-            </AnimatePresence>
+              </motion.div>
+            ) : (
+              <div className="space-y-6 pt-2">
+                <AnimatePresence initial={false}>
+                  {activeChat.messages.map((m) => (
+                    <motion.div
+                      key={m.id}
+                      variants={messageVariants}
+                      initial="hidden"
+                      animate="visible"
+                      className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
+                    >
+                      {m.role === "user" ? (
+                        <div
+                          className={`px-4 py-2.5 rounded-2xl text-sm max-w-[80%] whitespace-pre-wrap
+                          ${isDark ? "bg-white text-black" : "bg-black text-white"}`}
+                        >
+                          {m.content}
+                        </div>
+                      ) : (
+                        <div
+                          className={`group relative max-w-[85%] rounded-2xl border px-5 py-4
+                          ${isDark ? "border-white/10 bg-white/[0.02]" : "border-black/10 bg-black/[0.015]"}`}
+                        >
+                          {m.raw && isValidLegalData(m.raw) ? (
+                            <LegalResponse data={m.raw} isDark={isDark} />
+                          ) : (
+                            <p className="text-sm leading-relaxed whitespace-pre-wrap">{m.content}</p>
+                          )}
+                          <div className="absolute top-2.5 right-2.5">
+                            <CopyButton getText={() => textForCopy(m)} isDark={isDark} />
+                          </div>
+                        </div>
+                      )}
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
 
-            {isLoading && <BotSkeleton isDark={isDark} />}
-            <div ref={bottomRef} />
+                {isLoading && (
+                  <motion.div initial="hidden" animate="visible" variants={messageVariants} className="flex justify-start">
+                    <ThinkingIndicator isDark={isDark} />
+                  </motion.div>
+                )}
+                <div ref={bottomRef} />
+              </div>
+            )}
           </div>
         </div>
 
         {/* INPUT */}
-        <div
-          className={`fixed bottom-0 left-0 right-0 md:left-[300px] z-30 border-t ${headerBg}`}
-        >
+        <div className={`fixed bottom-0 left-0 right-0 md:left-[280px] z-30 border-t ${headerBg}`}>
           <div className="max-w-3xl mx-auto px-4 py-4">
-            <div
-              className={`flex items-center gap-3 rounded-2xl px-4 py-3 ${inputBg}`}
-            >
-              <button className="opacity-60">
-                <Mic size={18} />
-              </button>
-
+            <div className={`flex items-end gap-2 rounded-2xl px-3 py-2.5 border transition-colors ${inputWrap}`}>
               <button
-                onClick={() => fileRef.current.click()}
-                className="opacity-60"
+                onClick={() => fileRef.current?.click()}
+                title="Attach a file"
+                className={`p-2 rounded-xl shrink-0 ${iconBtn}`}
               >
-                <Upload size={18} />
+                <Paperclip size={17} />
               </button>
               <input ref={fileRef} type="file" hidden />
 
               <textarea
                 ref={textareaRef}
+                rows={1}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask something…"
-                className="flex-1 bg-transparent resize-none outline-none text-sm"
+                placeholder="Ask about Indian law…"
+                className={`flex-1 bg-transparent resize-none outline-none text-sm py-2 max-h-40 focus-visible:ring-0 ${ring}`}
               />
 
-              <button onClick={sendMessage}>
-                <Send size={16} />
+              <button title="Voice input" className={`p-2 rounded-xl shrink-0 ${iconBtn}`}>
+                <Mic size={17} />
               </button>
+
+              <motion.button
+                whileHover={input.trim() ? { scale: 1.05 } : {}}
+                whileTap={input.trim() ? { scale: 0.92 } : {}}
+                onClick={() => sendMessage()}
+                disabled={!input.trim() || isLoading}
+                title="Send"
+                className={`p-2.5 rounded-xl shrink-0 transition-colors disabled:opacity-30 disabled:cursor-not-allowed
+                ${isDark ? "bg-white text-black" : "bg-black text-white"}`}
+              >
+                <Send size={15} />
+              </motion.button>
             </div>
+            <p className={`mt-2 text-center text-[11px] font-mono tracking-wide ${isDark ? "text-white/30" : "text-black/30"}`}>
+              {BRAND} can be inaccurate. Verify anything critical against the original Act.
+            </p>
           </div>
         </div>
       </main>

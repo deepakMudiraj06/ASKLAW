@@ -1,4 +1,6 @@
+import traceback
 import os
+from urllib import response
 import requests
 from dotenv import load_dotenv
 
@@ -29,14 +31,15 @@ class Bot1Service:
         }
 
         payload = {
-            "model": "openai/gpt-4o-mini",
-            "messages": build_messages(user_message),
-            "temperature": 0,
-            "response_format": {
-                "type": "json_object"
-            }
+        "model": "openai/gpt-4o-mini",
+        "messages": build_messages(user_message),
+        "temperature": 0,
+        "max_tokens": 1024,   # <-- explicitly cap it, well under your ~3493 budget
+        "response_format": {
+            "type": "json_object"
         }
-
+    }
+       
         try:
             response = requests.post(
                 OPENROUTER_URL,
@@ -44,6 +47,12 @@ class Bot1Service:
                 json=payload,
                 timeout=30
             )
+
+            print("=" * 60)
+            print("Status Code:", response.status_code)
+            print("Response Body:")
+            print(response.text)
+            print("=" * 60)
 
             response.raise_for_status()
 
@@ -69,6 +78,7 @@ class Bot1Service:
             }
 
         except Exception as e:
+            traceback.print_exc()
             return {
                 "error": "LLM request failed",
                 "details": str(e)

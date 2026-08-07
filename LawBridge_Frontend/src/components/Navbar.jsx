@@ -63,7 +63,7 @@ export default function Navbar({ dark, setDark }) {
             ${dark ? "text-white" : "text-black"}
           `}
         >
-          LawBridge
+          AskLaw
         </div>
 
         {/* ACTIONS */}
