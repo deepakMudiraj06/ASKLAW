@@ -1,0 +1,7 @@
+FrontEnd : 
+    1) cd\LawBridge_Frontend
+    2) npm run dev
+Backend Langchain:
+    1) venv\Script\Activate
+    2) pip install -r requirements.txt
+    3) python run.py
