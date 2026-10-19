@@ -323,6 +323,14 @@ export default function Bot1() {
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
   const fileRef = useRef(null);
+  const recognitionRef = useRef(null);
+  const speechRef = useRef(null);
+  const mountedRef = useRef(true);
+  const voiceSessionRef = useRef({ id: 0, active: false, mode: "idle" });
+  const voiceCycleRef = useRef(0);
+  const submittedCycleRef = useRef(null);
+  const isLoadingRef = useRef(false);
+  const isSpeakingRef = useRef(false);
   const reduceMotion = useReducedMotion();
 
   /* THEME */
@@ -352,8 +360,17 @@ export default function Bot1() {
 
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [voiceMode, setVoiceMode] = useState("idle");
+  const [isListening, setIsListening] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [interimTranscript, setInterimTranscript] = useState("");
+  const [voiceError, setVoiceError] = useState("");
 
   const isFreshChat = activeChat?.messages.length === 1 && activeChat.title === BRAND;
+
+  const speechRecognitionSupported =
+    typeof window !== "undefined" &&
+    Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
 
   /* AUTOSIZE TEXTAREA */
   useEffect(() => {
@@ -368,6 +385,219 @@ export default function Bot1() {
     bottomRef.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
   }, [activeChat?.messages, isLoading, reduceMotion]);
 
+  useEffect(() => {
+    isLoadingRef.current = isLoading;
+  }, [isLoading]);
+
+  const stopVoiceSession = () => {
+    voiceSessionRef.current = {
+      ...voiceSessionRef.current,
+      id: voiceSessionRef.current.id + 1,
+      active: false,
+      mode: "idle",
+    };
+    submittedCycleRef.current = null;
+    try {
+      recognitionRef.current?.stop();
+    } catch {
+      // Recognition may already have ended.
+    }
+    recognitionRef.current = null;
+    window.speechSynthesis?.cancel();
+    speechRef.current = null;
+    isSpeakingRef.current = false;
+    setVoiceMode("idle");
+    setIsListening(false);
+    setIsSpeaking(false);
+    setInterimTranscript("");
+  };
+
+  const speakAnswer = (text, sessionId) => {
+    if (!mountedRef.current || !text || !window.speechSynthesis) {
+      return false;
+    }
+
+    if (typeof SpeechSynthesisUtterance === "undefined") {
+      return false;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    speechRef.current = utterance;
+    isSpeakingRef.current = true;
+    setIsSpeaking(true);
+    window.speechSynthesis.cancel();
+
+    const finishSpeaking = () => {
+      if (!mountedRef.current || speechRef.current !== utterance) return;
+      speechRef.current = null;
+      isSpeakingRef.current = false;
+      setIsSpeaking(false);
+
+      if (
+        voiceSessionRef.current.active &&
+        voiceSessionRef.current.id === sessionId &&
+        voiceSessionRef.current.mode === "continuous"
+      ) {
+        startRecognition("continuous", sessionId);
+      }
+    };
+
+    utterance.onend = finishSpeaking;
+    utterance.onerror = finishSpeaking;
+    window.speechSynthesis.speak(utterance);
+    return true;
+  };
+
+  const handleVoiceTranscript = async (transcript, mode, sessionId) => {
+    if (
+      !mountedRef.current ||
+      !transcript ||
+      voiceSessionRef.current.id !== sessionId
+    ) {
+      return;
+    }
+
+    const result = await sendMessage(transcript);
+    if (!mountedRef.current || voiceSessionRef.current.id !== sessionId) return;
+
+    if (mode === "continuous" && voiceSessionRef.current.active) {
+      if (result.ok && result.explanation) {
+        if (!speakAnswer(result.explanation, sessionId)) {
+          setVoiceError("Spoken answers are not supported in this browser.");
+          startRecognition("continuous", sessionId);
+        }
+      } else {
+        setVoiceError(
+          result.ok
+            ? "The assistant returned no plain-language answer to speak."
+            : "The assistant could not answer that question."
+        );
+        startRecognition("continuous", sessionId);
+      }
+    } else {
+      voiceSessionRef.current = {
+        ...voiceSessionRef.current,
+        active: false,
+        mode: "idle",
+      };
+      if (result.ok && result.explanation) {
+        speakAnswer(result.explanation, sessionId);
+      } else {
+        setVoiceError(
+          result.ok
+            ? "The assistant returned no plain-language answer to speak."
+            : "The assistant could not answer that question."
+        );
+      }
+      setVoiceMode("idle");
+    }
+  };
+
+  const startRecognition = (mode, existingSessionId) => {
+    if (!speechRecognitionSupported) {
+      setVoiceError("Voice input is not supported in this browser.");
+      return;
+    }
+    if (isLoadingRef.current || isSpeakingRef.current) return;
+
+    const Recognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+    const sessionId =
+      existingSessionId ?? voiceSessionRef.current.id + 1;
+    const cycleId = voiceCycleRef.current + 1;
+    voiceCycleRef.current = cycleId;
+    submittedCycleRef.current = null;
+    voiceSessionRef.current = { id: sessionId, active: true, mode };
+    setVoiceMode(mode);
+    setVoiceError("");
+    setInterimTranscript("");
+
+    const recognition = new Recognition();
+    recognition.continuous = mode === "continuous";
+    recognition.interimResults = true;
+    recognition.lang = "en-IN";
+    recognitionRef.current = recognition;
+
+    recognition.onresult = (event) => {
+      if (
+        !mountedRef.current ||
+        recognitionRef.current !== recognition ||
+        voiceSessionRef.current.id !== sessionId
+      ) {
+        return;
+      }
+
+      let finalText = "";
+      let interimText = "";
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const text = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalText += text;
+        else interimText += text;
+      }
+
+      setInterimTranscript(interimText.trim());
+      const transcript = finalText.trim();
+      if (!transcript || submittedCycleRef.current === cycleId) return;
+
+      submittedCycleRef.current = cycleId;
+      setInterimTranscript("");
+      try {
+        recognition.stop();
+      } catch {
+        setVoiceError("Unable to stop voice input cleanly. Please try again.");
+      }
+      handleVoiceTranscript(transcript, mode, sessionId);
+    };
+
+    recognition.onerror = (event) => {
+      if (
+        !mountedRef.current ||
+        recognitionRef.current !== recognition ||
+        voiceSessionRef.current.id !== sessionId
+      ) {
+        return;
+      }
+      if (event.error !== "aborted") {
+        setVoiceError(
+          event.error === "not-allowed"
+            ? "Microphone permission was denied."
+            : "Voice input stopped unexpectedly. Please try again."
+        );
+      }
+      setIsListening(false);
+      if (mode !== "continuous" || !voiceSessionRef.current.active) {
+        setVoiceMode("idle");
+      }
+    };
+
+    recognition.onend = () => {
+      if (!mountedRef.current || recognitionRef.current !== recognition) return;
+      recognitionRef.current = null;
+      setIsListening(false);
+      if (
+        mode === "continuous" &&
+        voiceSessionRef.current.active &&
+        voiceSessionRef.current.id === sessionId &&
+        submittedCycleRef.current !== cycleId &&
+        !isLoadingRef.current &&
+        !isSpeakingRef.current
+      ) {
+        startRecognition("continuous", sessionId);
+      } else if (mode === "push-to-talk") {
+        setVoiceMode("idle");
+      }
+    };
+
+    try {
+      recognition.start();
+      setIsListening(true);
+    } catch {
+      setVoiceError("Unable to start voice input. Please try again.");
+      setVoiceMode("idle");
+      recognitionRef.current = null;
+    }
+  };
+
   /* NEW CHAT */
   const createNewChat = () => {
     const chat = makeChat();
@@ -380,7 +610,9 @@ export default function Bot1() {
   /* SEND MESSAGE */
   const sendMessage = async (overrideText) => {
     const userText = (overrideText ?? input).trim();
-    if (!userText || isLoading) return;
+    if (!userText || isLoadingRef.current) {
+      return { ok: false, explanation: "" };
+    }
 
     setInput("");
     setIsLoading(true);
@@ -407,47 +639,85 @@ export default function Bot1() {
         body: JSON.stringify({ message: userText }),
       });
       const data = await res.json();
+      if (!res.ok || !data?.reply || typeof data.reply !== "object") {
+        throw new Error("The assistant returned an invalid response.");
+      }
 
-      setChats((prev) =>
-        prev.map((c) =>
-          c.id === activeChatId
-            ? {
-                ...c,
-                messages: [
-                  ...c.messages,
-                  {
-                    id: Date.now() + 1,
-                    role: "bot",
-                    content: data?.reply?.simpleExplanation || "",
-                    raw: data.reply,
-                  },
-                ],
-              }
-            : c
-        )
-      );
+      if (mountedRef.current) {
+        setChats((prev) =>
+          prev.map((c) =>
+            c.id === activeChatId
+              ? {
+                  ...c,
+                  messages: [
+                    ...c.messages,
+                    {
+                      id: Date.now() + 1,
+                      role: "bot",
+                      content: data.reply.simpleExplanation || "",
+                      raw: data.reply,
+                    },
+                  ],
+                }
+              : c
+          )
+        );
+      }
+      return {
+        ok: true,
+        explanation:
+          typeof data.reply.simpleExplanation === "string"
+            ? data.reply.simpleExplanation.trim()
+            : "",
+      };
     } catch {
-      setChats((prev) =>
-        prev.map((c) =>
-          c.id === activeChatId
-            ? {
-                ...c,
-                messages: [
-                  ...c.messages,
-                  {
-                    id: Date.now() + 2,
-                    role: "bot",
-                    content: "Unable to reach the server. Please try again in a moment.",
-                  },
-                ],
-              }
-            : c
-        )
-      );
+      if (mountedRef.current) {
+        setChats((prev) =>
+          prev.map((c) =>
+            c.id === activeChatId
+              ? {
+                  ...c,
+                  messages: [
+                    ...c.messages,
+                    {
+                      id: Date.now() + 2,
+                      role: "bot",
+                      content:
+                        "Unable to reach the server. Please try again in a moment.",
+                    },
+                  ],
+                }
+              : c
+          )
+        );
+      }
+      return { ok: false, explanation: "" };
     } finally {
-      setIsLoading(false);
+      if (mountedRef.current) setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    mountedRef.current = true;
+
+    return () => {
+      mountedRef.current = false;
+      voiceSessionRef.current = {
+        ...voiceSessionRef.current,
+        id: voiceSessionRef.current.id + 1,
+        active: false,
+        mode: "idle",
+      };
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Recognition may already have ended.
+      }
+      recognitionRef.current = null;
+      window.speechSynthesis?.cancel();
+      speechRef.current = null;
+    };
+  }, []);
 
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -675,8 +945,54 @@ export default function Bot1() {
                 className={`flex-1 bg-transparent resize-none outline-none text-sm py-2 max-h-40 focus-visible:ring-0 ${ring}`}
               />
 
-              <button title="Voice input" className={`p-2 rounded-xl shrink-0 ${iconBtn}`}>
+              <button
+                type="button"
+                title={
+                  isListening || isSpeaking
+                    ? "Stop voice conversation"
+                    : "Push to talk"
+                }
+                aria-label={
+                  isListening || isSpeaking
+                    ? "Stop voice conversation"
+                    : "Start push-to-talk"
+                }
+                onClick={() => {
+                  if (isListening || isSpeaking || voiceMode === "continuous") {
+                    stopVoiceSession();
+                  } else {
+                    startRecognition("push-to-talk");
+                  }
+                }}
+                disabled={isLoading}
+                className={`p-2 rounded-xl shrink-0 transition-colors disabled:opacity-30 ${iconBtn} ${
+                  isListening || isSpeaking ? "bg-white/15 text-white" : ""
+                }`}
+              >
                 <Mic size={17} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (voiceMode === "continuous") {
+                    stopVoiceSession();
+                  } else {
+                    stopVoiceSession();
+                    startRecognition("continuous");
+                  }
+                }}
+                disabled={isLoading || isSpeaking}
+                aria-pressed={voiceMode === "continuous"}
+                className={`rounded-xl px-2 py-2 text-[10px] font-mono uppercase tracking-wide shrink-0 transition-colors disabled:opacity-30 ${
+                  voiceMode === "continuous"
+                    ? isDark
+                      ? "bg-white text-black"
+                      : "bg-black text-white"
+                    : iconBtn
+                }`}
+              >
+                {voiceMode === "continuous" ? "Stop" : "Continuous"}
               </button>
 
               <motion.button
@@ -690,6 +1006,34 @@ export default function Bot1() {
               >
                 <Send size={15} />
               </motion.button>
+            </div>
+            <div
+              className={`mt-2 text-center text-[11px] font-mono tracking-wide ${
+                voiceError
+                  ? "text-red-400"
+                  : isSpeaking
+                  ? isDark
+                    ? "text-white/60"
+                    : "text-black/60"
+                  : isListening
+                  ? isDark
+                    ? "text-white/60"
+                    : "text-black/60"
+                  : isDark
+                  ? "text-white/30"
+                  : "text-black/30"
+              }`}
+              role="status"
+              aria-live="polite"
+            >
+              {voiceError ||
+                (isSpeaking
+                  ? "Speaking answer…"
+                  : isListening
+                  ? `Listening${interimTranscript ? `: ${interimTranscript}` : "…"}`
+                  : speechRecognitionSupported
+                  ? "Push to talk or start continuous conversation."
+                  : "Voice input is not supported in this browser.")}
             </div>
             <p className={`mt-2 text-center text-[11px] font-mono tracking-wide ${isDark ? "text-white/30" : "text-black/30"}`}>
               {BRAND} can be inaccurate. Verify anything critical against the original Act.
