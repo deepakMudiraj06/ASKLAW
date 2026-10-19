@@ -31,6 +31,33 @@ const SUGGESTIONS = [
   "Difference between an FIR and a complaint",
 ];
 
+const LANGUAGES = [
+  { code: "auto", label: "Auto", locale: "en-IN" },
+  { code: "en", label: "English", locale: "en-IN" },
+  { code: "te", label: "Telugu", locale: "te-IN" },
+  { code: "hi", label: "Hindi", locale: "hi-IN" },
+  { code: "kn", label: "Kannada", locale: "kn-IN" },
+  { code: "ta", label: "Tamil", locale: "ta-IN" },
+  { code: "mr", label: "Marathi", locale: "mr-IN" },
+];
+
+const LANGUAGE_BY_CODE = Object.fromEntries(
+  LANGUAGES.map((language) => [language.code, language])
+);
+
+const detectLanguage = (text) => {
+  if (/[\u0C00-\u0C7F]/.test(text)) return "te";
+  if (/[\u0C80-\u0CFF]/.test(text)) return "kn";
+  if (/[\u0B80-\u0BFF]/.test(text)) return "ta";
+  if (/[\u0900-\u097F]/.test(text)) {
+    return /आहे|आणि|मला|तुम्ही|च्या/.test(text) ? "mr" : "hi";
+  }
+  return "en";
+};
+
+const languageForText = (selectedLanguage, text) =>
+  selectedLanguage === "auto" ? detectLanguage(text) : selectedLanguage;
+
 /* =========================
    ANIMATION VARIANTS
 ========================= */
@@ -331,6 +358,7 @@ export default function Bot1() {
   const submittedCycleRef = useRef(null);
   const isLoadingRef = useRef(false);
   const isSpeakingRef = useRef(false);
+  const voicesRef = useRef([]);
   const reduceMotion = useReducedMotion();
 
   /* THEME */
@@ -365,12 +393,25 @@ export default function Bot1() {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState("");
   const [voiceError, setVoiceError] = useState("");
+  const [selectedLanguage, setSelectedLanguage] = useState("auto");
 
   const isFreshChat = activeChat?.messages.length === 1 && activeChat.title === BRAND;
 
   const speechRecognitionSupported =
     typeof window !== "undefined" &&
     Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+  useEffect(() => {
+    if (!window.speechSynthesis) return undefined;
+    const updateVoices = () => {
+      voicesRef.current = window.speechSynthesis.getVoices();
+    };
+    updateVoices();
+    window.speechSynthesis.addEventListener?.("voiceschanged", updateVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener?.("voiceschanged", updateVoices);
+    };
+  }, []);
 
   /* AUTOSIZE TEXTAREA */
   useEffect(() => {
@@ -412,7 +453,7 @@ export default function Bot1() {
     setInterimTranscript("");
   };
 
-  const speakAnswer = (text, sessionId) => {
+  const speakAnswer = (text, sessionId, languageCode) => {
     if (!mountedRef.current || !text || !window.speechSynthesis) {
       return false;
     }
@@ -422,6 +463,18 @@ export default function Bot1() {
     }
 
     const utterance = new SpeechSynthesisUtterance(text);
+    const voices = voicesRef.current.length
+      ? voicesRef.current
+      : window.speechSynthesis.getVoices();
+    const language = LANGUAGE_BY_CODE[languageCode] || LANGUAGE_BY_CODE.en;
+    const languagePrefix = language.locale.split("-")[0].toLowerCase();
+    const voice =
+      voices.find((candidate) => candidate.lang.toLowerCase() === language.locale.toLowerCase()) ||
+      voices.find((candidate) => candidate.lang.toLowerCase().startsWith(`${languagePrefix}-`)) ||
+      voices.find((candidate) => candidate.lang.toLowerCase() === languagePrefix);
+    if (!voice) return false;
+    utterance.lang = language.locale;
+    utterance.voice = voice;
     speechRef.current = utterance;
     isSpeakingRef.current = true;
     setIsSpeaking(true);
@@ -457,13 +510,14 @@ export default function Bot1() {
       return;
     }
 
-    const result = await sendMessage(transcript);
+    const effectiveLanguage = languageForText(selectedLanguage, transcript);
+    const result = await sendMessage(transcript, effectiveLanguage);
     if (!mountedRef.current || voiceSessionRef.current.id !== sessionId) return;
 
     if (mode === "continuous" && voiceSessionRef.current.active) {
       if (result.ok && result.explanation) {
-        if (!speakAnswer(result.explanation, sessionId)) {
-          setVoiceError("Spoken answers are not supported in this browser.");
+        if (!speakAnswer(result.explanation, sessionId, effectiveLanguage)) {
+          setVoiceError("No compatible spoken voice is available; the answer remains visible.");
           startRecognition("continuous", sessionId);
         }
       } else {
@@ -481,7 +535,9 @@ export default function Bot1() {
         mode: "idle",
       };
       if (result.ok && result.explanation) {
-        speakAnswer(result.explanation, sessionId);
+        if (!speakAnswer(result.explanation, sessionId, effectiveLanguage)) {
+          setVoiceError("No compatible spoken voice is available; the answer remains visible.");
+        }
       } else {
         setVoiceError(
           result.ok
@@ -515,7 +571,7 @@ export default function Bot1() {
     const recognition = new Recognition();
     recognition.continuous = mode === "continuous";
     recognition.interimResults = true;
-    recognition.lang = "en-IN";
+    recognition.lang = (LANGUAGE_BY_CODE[selectedLanguage] || LANGUAGE_BY_CODE.auto).locale;
     recognitionRef.current = recognition;
 
     recognition.onresult = (event) => {
@@ -558,10 +614,13 @@ export default function Bot1() {
         return;
       }
       if (event.error !== "aborted") {
+        const errorMessage = {
+          "not-allowed": "Microphone permission was denied.",
+          "no-speech": "No speech was detected. Please try again.",
+          network: "Voice recognition needs a network connection.",
+        }[event.error];
         setVoiceError(
-          event.error === "not-allowed"
-            ? "Microphone permission was denied."
-            : "Voice input stopped unexpectedly. Please try again."
+          errorMessage || "Voice input stopped unexpectedly. Please try again."
         );
       }
       setIsListening(false);
@@ -608,7 +667,7 @@ export default function Bot1() {
   };
 
   /* SEND MESSAGE */
-  const sendMessage = async (overrideText) => {
+  const sendMessage = async (overrideText, overrideLanguage) => {
     const userText = (overrideText ?? input).trim();
     if (!userText || isLoadingRef.current) {
       return { ok: false, explanation: "" };
@@ -616,6 +675,7 @@ export default function Bot1() {
 
     setInput("");
     setIsLoading(true);
+    const language = overrideLanguage || languageForText(selectedLanguage, userText);
 
     setChats((prev) =>
       prev.map((c) =>
@@ -636,7 +696,7 @@ export default function Bot1() {
       const res = await fetch("http://127.0.0.1:8000/bot1", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: userText }),
+        body: JSON.stringify({ message: userText, language }),
       });
       const data = await res.json();
       if (!res.ok || !data?.reply || typeof data.reply !== "object") {
@@ -822,13 +882,31 @@ export default function Bot1() {
                 <BrandMark />
               </span>
             </div>
-            <button
-              className={`p-1.5 rounded-lg ${iconBtn}`}
-              onClick={() => setIsDark(!isDark)}
-              title="Toggle theme"
-            >
-              {isDark ? <Sun size={18} /> : <Moon size={18} />}
-            </button>
+            <div className="flex items-center gap-2">
+              <label className="sr-only" htmlFor="language-select">Response language</label>
+              <select
+                id="language-select"
+                value={selectedLanguage}
+                onChange={(event) => {
+                  stopVoiceSession();
+                  setSelectedLanguage(event.target.value);
+                }}
+                className={`rounded-lg border px-2 py-1.5 text-xs bg-transparent outline-none ${isDark ? "border-white/15" : "border-black/15"}`}
+              >
+                {LANGUAGES.map((language) => (
+                  <option key={language.code} value={language.code} className="text-black">
+                    {language.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                className={`p-1.5 rounded-lg ${iconBtn}`}
+                onClick={() => setIsDark(!isDark)}
+                title="Toggle theme"
+              >
+                {isDark ? <Sun size={18} /> : <Moon size={18} />}
+              </button>
+            </div>
           </div>
         </header>
 
@@ -1032,7 +1110,7 @@ export default function Bot1() {
                   : isListening
                   ? `Listening${interimTranscript ? `: ${interimTranscript}` : "…"}`
                   : speechRecognitionSupported
-                  ? "Push to talk or start continuous conversation."
+                    ? `Language: ${LANGUAGE_BY_CODE[selectedLanguage].label}. Push to talk or start continuous conversation.`
                   : "Voice input is not supported in this browser.")}
             </div>
             <p className={`mt-2 text-center text-[11px] font-mono tracking-wide ${isDark ? "text-white/30" : "text-black/30"}`}>

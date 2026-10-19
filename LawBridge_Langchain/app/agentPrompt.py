@@ -76,8 +76,42 @@ OUTPUT SCHEMA:
 }
 """
 
-def build_messages(user_message: str):
+LANGUAGE_NAMES = {
+    "en": "English",
+    "te": "Telugu",
+    "hi": "Hindi",
+    "kn": "Kannada",
+    "ta": "Tamil",
+    "mr": "Marathi",
+}
+
+
+def build_messages(user_message: str, language: str = "auto"):
+    if language in LANGUAGE_NAMES:
+        language_instruction = (
+            f"Write every user-facing explanatory field in {LANGUAGE_NAMES[language]}. "
+            "Keep section numbers, statute names, case names, citations, dates, "
+            "amounts, and other legally significant identifiers accurate. When a "
+            "legal term has no safe direct translation, retain the original term "
+            "and explain it in the requested language."
+        )
+    else:
+        language_instruction = (
+            "Detect the language of the user's question when reliable and write "
+            "the user-facing explanatory fields in that language. If detection is "
+            "uncertain, answer in English. Never translate or change the question "
+            "itself."
+        )
+
+    language_prompt = {
+        "role": "system",
+        "content": (
+            f"LANGUAGE REQUIREMENT: {language_instruction} "
+            "Do not claim that any translation is certified or legally authoritative."
+        ),
+    }
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
+        language_prompt,
         {"role": "user", "content": user_message}
     ]

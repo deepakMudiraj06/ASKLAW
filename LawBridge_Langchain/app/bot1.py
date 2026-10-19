@@ -18,7 +18,7 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 class Bot1Service:
 
     @staticmethod
-    def run(user_message: str):
+    def run(user_message: str, language: str = "auto"):
 
         if not OPENROUTER_API_KEY:
             return {"error": "OPENROUTER_API_KEY not loaded"}
@@ -32,7 +32,7 @@ class Bot1Service:
 
         payload = {
         "model": "openai/gpt-4o-mini",
-        "messages": build_messages(user_message),
+        "messages": build_messages(user_message, language),
         "temperature": 0,
         "max_tokens": 1024,   # <-- explicitly cap it, well under your ~3493 budget
         "response_format": {
